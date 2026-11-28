@@ -53,7 +53,7 @@ O servidor escuta em `0.0.0.0:3000` e imprime os IPs locais no terminal.
 4. Controlar: Iniciar / Pausar / Finalizar e placar (+/−)
 5. Ao acabar o tempo geral da sessão, `/pelada` fica indisponível até o admin iniciar outra
 
-Durante o jogo da pelada, a arena mostra anúncios a cada 60s (10s). Em pausa ou entre jogos, exibe o patrocinador master. Game Day **não** usa o overlay periódico — só idle, MVP, timeout, intervalo, etc.
+Durante o jogo da pelada, a arena mostra anúncios a cada 60s (10s), rotacionando a playlist. Em pausa, lobby ou troca de times, rotaciona os patrocinadores a cada 60s. Game Day **não** usa o overlay periódico — só idle, MVP, timeout, intervalo, etc.
 
 ## Produção
 

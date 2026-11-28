@@ -135,4 +135,47 @@ describe("PeladaEngine", () => {
     expect(engine.pelada.getSession()).toBeNull();
     expect(db.getPeladaBooking(booking.id)?.status).toBe("finished");
   });
+
+  it("rotaciona patrocinadores a cada 60s em pausa/lobby", () => {
+    vi.useFakeTimers();
+    setup();
+    const a = db.createSponsor({
+      name: "A",
+      mediaUrl: "/uploads/a.png",
+      mediaType: "image",
+      tier: "oficial",
+      slots: ["idle"],
+      enabled: true,
+    });
+    const b = db.createSponsor({
+      name: "B",
+      mediaUrl: "/uploads/b.png",
+      mediaType: "image",
+      tier: "parceiro",
+      slots: ["idle"],
+      enabled: true,
+    });
+
+    const booking = db.createPeladaBooking({
+      name: "Rot",
+      phone: "11555555555",
+      scheduledAt: Date.now(),
+      durationMinutes: 30,
+      sport: "FOOTBALL",
+    });
+    engine.pelada.startSession(booking.id);
+
+    const first = engine.pelada.getSession()?.masterSponsorId;
+    expect(first).toBeTruthy();
+    expect([a.id, b.id]).toContain(first);
+
+    vi.advanceTimersByTime(60_000);
+    const second = engine.pelada.getSession()?.masterSponsorId;
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+    expect([a.id, b.id]).toContain(second);
+
+    vi.advanceTimersByTime(60_000);
+    expect(engine.pelada.getSession()?.masterSponsorId).toBe(first);
+  });
 });

@@ -54,7 +54,7 @@ export interface PeladaSession {
   /** Accumulated playing ms since last ad (for 60s ad cadence). */
   playedSinceAdMs: number;
   ad: PeladaAdState | null;
-  /** Master sponsor shown during lobby / pause / between_games. */
+  /** Sponsor currently shown during lobby / pause / between_games (rotates every 60s). */
   masterSponsorId: string | null;
 }
 

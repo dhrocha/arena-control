@@ -102,6 +102,7 @@ export function ArenaPage() {
   const peladaAdSponsor = pelada?.ad
     ? state?.sponsors.find((s) => s.id === pelada.ad!.sponsorId)
     : null;
+  /** Current rotated sponsor for lobby / pause / between_games (server advances every 60s). */
   const peladaMaster = pelada?.masterSponsorId
     ? state?.sponsors.find((s) => s.id === pelada.masterSponsorId)
     : null;
