@@ -38,7 +38,7 @@ export function PeladaPage() {
   const [pin, setPin] = useState(savedPin);
   const [enabled, setEnabled] = useState(Boolean(savedPin));
   const [screen, setScreen] = useState<"pin" | "main">(savedPin ? "main" : "pin");
-  const [gameMinutes, setGameMinutes] = useState(5);
+  const [gameMinutesText, setGameMinutesText] = useState("5");
   const [team1Color, setTeam1Color] = useState(COLORS[0]!);
   const [team2Color, setTeam2Color] = useState(COLORS[1]!);
   const [flash, setFlash] = useState<string | null>(null);
@@ -55,6 +55,9 @@ export function PeladaPage() {
   const gameMs = session ? getPeladaGameRemainingMs(session, now) : 0;
   const sessionMs = session ? getPeladaSessionRemainingMs(session, now) : 0;
 
+  const clampGameMinutes = (raw: string): number =>
+    Math.min(60, Math.max(1, Number.parseInt(raw, 10) || 1));
+
   useEffect(() => {
     if (!error) return;
     setFlash(error);
@@ -64,7 +67,7 @@ export function PeladaPage() {
 
   useEffect(() => {
     if (!session) return;
-    setGameMinutes(Math.max(1, Math.round(session.gameDurationSec / 60)));
+    setGameMinutesText(String(Math.max(1, Math.round(session.gameDurationSec / 60))));
     setTeam1Color(session.team1Color);
     setTeam2Color(session.team2Color);
   }, [session?.bookingId]);
@@ -78,15 +81,18 @@ export function PeladaPage() {
     return true;
   };
 
-  const applyConfig = () =>
-    safeSend({
+  const applyConfig = () => {
+    const minutes = clampGameMinutes(gameMinutesText);
+    setGameMinutesText(String(minutes));
+    return safeSend({
       type: "PELADA_CONFIG",
       payload: {
-        gameDurationSec: Math.max(1, gameMinutes) * 60,
+        gameDurationSec: minutes * 60,
         team1Color,
         team2Color,
       },
     });
+  };
 
   if (screen === "pin" || !enabled) {
     return (
@@ -207,8 +213,9 @@ export function PeladaPage() {
               type="number"
               min={1}
               max={60}
-              value={gameMinutes}
-              onChange={(e) => setGameMinutes(Number(e.target.value) || 1)}
+              value={gameMinutesText}
+              onChange={(e) => setGameMinutesText(e.target.value)}
+              onBlur={() => setGameMinutesText(String(clampGameMinutes(gameMinutesText)))}
             />
           </div>
           <div className="pelada-colors">
