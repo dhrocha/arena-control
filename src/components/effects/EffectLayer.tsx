@@ -34,7 +34,23 @@ export function EffectLayer({ effect, state }: Props) {
       >
         {effect.type === "GOAL" && <GoalEffect effect={effect} team={team} player={player} />}
         {effect.type === "COUNTDOWN" && <CountdownEffect value={effect.countdownValue ?? 0} />}
-        {effect.type === "TEAM_INTRO" && <TeamIntroEffect home={home} away={away} />}
+        {effect.type === "TEAM_INTRO" && (
+          <TeamIntroEffect
+            effect={effect}
+            home={home}
+            away={away}
+            arenaName={
+              typeof effect.metadata?.arenaName === "string"
+                ? effect.metadata.arenaName
+                : state.settings.arenaName
+            }
+            sponsor={
+              typeof effect.metadata?.sponsorId === "string"
+                ? state.sponsors.find((s) => s.id === effect.metadata?.sponsorId)
+                : undefined
+            }
+          />
+        )}
         {effect.type === "MATCH_START" && (
           <BannerEffect text={displayText(effect.text, "INÍCIO")} accent={effect.secondaryColor} />
         )}
@@ -483,7 +499,81 @@ function CountdownEffect({ value }: { value: number }) {
   );
 }
 
-function TeamIntroEffect({ home, away }: { home?: Team | null; away?: Team | null }) {
+type IntroPhase = "opening" | "presented" | "master" | "teams";
+
+function resolveIntroPhase(effect: EffectPayload): IntroPhase {
+  const raw = effect.metadata?.phase;
+  if (raw === "opening" || raw === "presented" || raw === "master" || raw === "teams") {
+    return raw;
+  }
+  // Legacy TEAM_INTRO without phase → show teams directly
+  return "teams";
+}
+
+function TeamIntroEffect({
+  effect,
+  home,
+  away,
+  arenaName,
+  sponsor,
+}: {
+  effect: EffectPayload;
+  home?: Team | null;
+  away?: Team | null;
+  arenaName: string;
+  sponsor?: Sponsor | null;
+}) {
+  const phase = resolveIntroPhase(effect);
+
+  if (phase === "opening") {
+    return (
+      <div className="fx-intro-opening">
+        <motion.h1
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
+        >
+          {arenaName || "ARENA"}
+        </motion.h1>
+        <motion.p
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 1.15, duration: 0.55, ease: "easeOut" }}
+        >
+          Dia de Jogo
+        </motion.p>
+      </div>
+    );
+  }
+
+  if (phase === "presented") {
+    return (
+      <div className="fx-intro-presented">
+        <motion.span
+          initial={{ opacity: 0, letterSpacing: "0.55em" }}
+          animate={{ opacity: 1, letterSpacing: "0.42em" }}
+          transition={{ duration: 0.7, ease: "easeOut" }}
+        >
+          apresentado por
+        </motion.span>
+      </div>
+    );
+  }
+
+  if (phase === "master") {
+    return (
+      <div className="fx-mvp-sponsor-layout">
+        <div className="fx-mvp-sponsor-top">
+          <strong>APRESENTADO POR</strong>
+          {sponsor?.name ? <span>{sponsor.name}</span> : null}
+        </div>
+        <div className="fx-mvp-sponsor-stage">
+          <SponsorMedia sponsor={sponsor} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fx-intro">
       <div className="fx-intro-side" style={{ background: home?.primaryColor ?? "#111" }}>

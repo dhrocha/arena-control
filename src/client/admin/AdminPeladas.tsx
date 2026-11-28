@@ -141,12 +141,20 @@ export function AdminPeladas({ peladaSession, hasActiveMatch, send, onFlash }: P
     await load();
   };
 
-  const deleteBooking = async (id: string) => {
+  const deleteBooking = async (id: string, isActive: boolean) => {
+    const ok = window.confirm(
+      isActive
+        ? "Excluir esta pelada encerra a sessão ativa. Continuar?"
+        : "Excluir esta pelada permanentemente?"
+    );
+    if (!ok) return;
     const res = await fetch(`/api/peladas/${id}`, { method: "DELETE" });
     if (!res.ok) {
-      onFlash("Falha ao excluir");
+      const err = (await res.json().catch(() => null)) as { error?: string } | null;
+      onFlash(err?.error ?? "Falha ao excluir");
       return;
     }
+    onFlash(isActive ? "Pelada encerrada e excluída" : "Pelada excluída");
     setView("list");
     setSelectedId(null);
     await load();
@@ -313,11 +321,13 @@ export function AdminPeladas({ peladaSession, hasActiveMatch, send, onFlash }: P
               Cancelar agendamento
             </button>
           )}
-          {selected.status !== "active" && (
-            <button type="button" className="btn-ghost" onClick={() => void deleteBooking(selected.id)}>
-              Excluir
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn-danger"
+            onClick={() => void deleteBooking(selected.id, selected.status === "active" || isThisActive)}
+          >
+            {selected.status === "active" || isThisActive ? "Excluir e encerrar" : "Excluir"}
+          </button>
         </div>
         <p className="admin-fx-hint">
           Passe o PIN ao grupo. Em <code>/pelada</code> só entra quem tiver este código (não é o PIN do

@@ -118,6 +118,59 @@
   color: var(--text-dim);
 }
 
+.fx-intro-opening {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.6rem, 2vh, 1.4rem);
+  background: radial-gradient(ellipse at center, #152032 0%, #05070b 70%);
+  color: #fff;
+  text-align: center;
+  padding: 2rem;
+}
+
+.fx-intro-opening h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.8rem, 9vw, 7rem);
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.fx-intro-opening p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 3.5vw, 2.4rem);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #f5c518;
+  font-weight: 700;
+}
+
+.fx-intro-presented {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #05070b;
+  color: #fff;
+}
+
+.fx-intro-presented span {
+  font-family: var(--font-display, sans-serif);
+  font-size: clamp(0.7rem, 1.4vw, 1.05rem);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.55em;
+  opacity: 0.88;
+  text-align: center;
+  padding: 0 2rem;
+  max-width: 90vw;
+}
+
 .fx-intro {
   position: absolute;
   inset: 0;

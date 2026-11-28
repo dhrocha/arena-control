@@ -653,10 +653,59 @@ export class MatchEngine {
     if (match.mode !== "gameday") {
       throw new Error("Apresentação disponível só no Game Day");
     }
+    this.clearEffect(true);
+    this.clearEffectQueue();
     this.stopSponsorCarousel();
     this.arenaView = "scoreboard";
-    this.triggerEffect("TEAM_INTRO");
-    eventBus.emit("STATE_CHANGED", null);
+
+    const master = this.pickIntroMasterSponsor();
+    const settings = this.db.getSettings();
+    const baseMeta = {
+      homeTeamId: match.homeTeamId,
+      awayTeamId: match.awayTeamId,
+      arenaName: settings.arenaName,
+      sponsorId: master?.id ?? null,
+      sponsorName: master?.name ?? null,
+    };
+
+    // Server-timed phases: Arena/Dia → Apresentado por → Master → Times (hold until music ends)
+    const introEffect = this.db.getEffectByType("TEAM_INTRO");
+    const musicMs = Math.max(introEffect?.duration ?? 38_000, 13_000);
+    const openingMs = 5000;
+    const presentedMs = master ? 3000 : 0;
+    const masterMs = master ? 5000 : 0;
+    const teamsMs = Math.max(8000, musicMs - openingMs - presentedMs - masterMs);
+
+    this.enqueueEffect("TEAM_INTRO", {
+      duration: openingMs,
+      metadata: { ...baseMeta, phase: "opening" },
+    });
+    if (master) {
+      this.enqueueEffect("TEAM_INTRO", {
+        duration: presentedMs,
+        sound: null,
+        metadata: { ...baseMeta, phase: "presented" },
+      });
+      this.enqueueEffect("TEAM_INTRO", {
+        duration: masterMs,
+        sound: null,
+        metadata: { ...baseMeta, phase: "master" },
+      });
+    }
+    this.enqueueEffect("TEAM_INTRO", {
+      duration: teamsMs,
+      sound: null,
+      metadata: { ...baseMeta, phase: "teams" },
+    });
+    this.playNextQueuedEffect();
+  }
+
+  /** Master sponsor for Game Day team intro (any enabled master with media). */
+  private pickIntroMasterSponsor() {
+    const masters = this.db
+      .listSponsors()
+      .filter((s) => s.enabled && s.mediaUrl && s.tier === "master");
+    return pickPrioritySponsor(masters);
   }
 
   showCountdown(): void {
@@ -709,7 +758,7 @@ export class MatchEngine {
       effectId: effect.id,
       type: effect.type,
       duration: extras.duration ?? effect.duration,
-      sound: effect.sound,
+      sound: extras.sound !== undefined ? extras.sound : effect.sound,
       text: effect.text,
       primaryColor: colors.primary,
       secondaryColor: colors.secondary,
@@ -729,15 +778,18 @@ export class MatchEngine {
     if (this.effectTimer) clearTimeout(this.effectTimer);
     const duration = payload.duration;
     this.effectTimer = setTimeout(() => {
-      this.activeEffect = null;
-      eventBus.emit("EFFECT_CANCEL", null);
       const pending = this.pendingAfterEffect;
       this.pendingAfterEffect = null;
       if (pending) {
+        this.activeEffect = null;
+        eventBus.emit("EFFECT_CANCEL", null);
         pending();
       } else if (this.effectQueue.length) {
+        // Keep current frame until next EFFECT_TRIGGER — avoids scoreboard flash between phases
         this.playNextQueuedEffect();
       } else {
+        this.activeEffect = null;
+        eventBus.emit("EFFECT_CANCEL", null);
         this.arenaView = "scoreboard";
         eventBus.emit("STATE_CHANGED", null);
       }

@@ -47,7 +47,7 @@ const DEFAULT_EFFECTS: Omit<Effect, "id">[] = [
   { name: "MVP", type: "MVP", duration: 10000, animation: "mvp", sound: "/audio/mvp.mp3", primaryColor: null, secondaryColor: null, text: "CRAQUE DA PARTIDA", useTeamColors: true, enabled: true, sport: "ALL" },
   { name: "Craque Tease", type: "MVP_TEASE", duration: 3500, animation: "mvp-tease", sound: "/audio/mvp.mp3", primaryColor: "#0a0e14", secondaryColor: "#f5c518", text: "O CRAQUE DA PARTIDA", useTeamColors: false, enabled: true, sport: "ALL" },
   { name: "Craque Patrocínio", type: "MVP_SPONSOR", duration: 5000, animation: "mvp-sponsor", sound: null, primaryColor: "#0a0e14", secondaryColor: "#ffffff", text: "APRESENTADO POR", useTeamColors: false, enabled: true, sport: "ALL" },
-  { name: "Apresentação", type: "TEAM_INTRO", duration: 8000, animation: "team-intro", sound: "/audio/match-start.mp3", primaryColor: null, secondaryColor: null, text: "VS", useTeamColors: true, enabled: true, sport: "ALL" },
+  { name: "Apresentação", type: "TEAM_INTRO", duration: 38000, animation: "team-intro", sound: "/audio/europa-league-intro.mp3", primaryColor: null, secondaryColor: null, text: "VS", useTeamColors: true, enabled: true, sport: "ALL" },
   { name: "Pênalti", type: "PENALTY", duration: 4000, animation: "penalty", sound: "/audio/penalty.mp3", primaryColor: "#0a0e14", secondaryColor: "#ff3b30", text: "PÊNALTI", useTeamColors: false, enabled: true, sport: "FOOTBALL" },
   { name: "Cartão", type: "CARD", duration: 3500, animation: "card", sound: "/audio/card.mp3", primaryColor: "#0a0e14", secondaryColor: "#f5c518", text: "CARTÃO", useTeamColors: false, enabled: true, sport: "FOOTBALL" },
   // Volleyball

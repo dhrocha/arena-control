@@ -21,6 +21,7 @@ import "./arena.css";
 const AUDIO_URLS = [
   "/audio/goal.mp3",
   "/audio/match-start.mp3",
+  "/audio/europa-league-intro.mp3",
   "/audio/countdown.mp3",
   "/audio/halftime.mp3",
   "/audio/match-end.mp3",
