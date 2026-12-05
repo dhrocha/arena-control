@@ -36,12 +36,15 @@
 .sponsor-h-layout.mode-halftime .sponsor-h-strip.top {
   justify-content: space-between;
   background: linear-gradient(90deg, #152018, #1f2e24 50%, #152018);
+  font-size: clamp(1.05rem, 2.6vw, 2.1rem);
+  padding: 1.1rem 1.75rem;
 }
 
 .sponsor-h-layout.mode-halftime .sponsor-h-strip.top strong {
   flex: 1;
   text-align: center;
   color: #f5c518;
+  font-size: 1.08em;
 }
 
 .sponsor-h-stage {
@@ -97,6 +100,11 @@
     padding: 1.35rem 2rem;
     gap: 1.5rem;
     font-size: clamp(1.2rem, 2.4vw, 2.4rem);
+  }
+
+  .sponsor-h-layout.mode-halftime .sponsor-h-strip.top {
+    font-size: clamp(1.45rem, 2.8vw, 2.85rem);
+    padding: 1.45rem 2.25rem;
   }
 
   .sponsor-h-layout.mode-idle .sponsor-h-stage {
@@ -157,9 +165,9 @@
 
 .sponsor-presented-by {
   text-align: center;
-  padding: 0.85rem 1rem;
+  padding: 1rem 1.25rem;
   font-family: var(--font-display, sans-serif);
-  font-size: clamp(0.9rem, 2vw, 1.4rem);
+  font-size: clamp(1.2rem, 3vw, 2.25rem);
   letter-spacing: 0.14em;
   font-weight: 700;
   background: #111;
@@ -226,8 +234,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  padding: 1rem 1.5rem;
+  gap: 0.45rem;
+  padding: 1.25rem 1.75rem;
   background: linear-gradient(90deg, #152018, #1f2e24 50%, #152018);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   text-transform: uppercase;
@@ -236,12 +244,12 @@
 
 .fx-mvp-sponsor-top strong {
   font-family: var(--font-display, sans-serif);
-  font-size: clamp(1rem, 2.4vw, 1.8rem);
+  font-size: clamp(1.35rem, 3.4vw, 2.75rem);
   color: #f5c518;
 }
 
 .fx-mvp-sponsor-top span {
-  font-size: clamp(0.85rem, 1.8vw, 1.25rem);
+  font-size: clamp(1.05rem, 2.4vw, 1.85rem);
   opacity: 0.9;
 }
 
