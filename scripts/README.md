@@ -10,15 +10,19 @@ O **banco SQLite** (`data/*.db`) e os **uploads** não são apagados. As migraç
 
 O Linux Mint costuma ter **Node 18** em `/usr/bin`. Este projeto exige **Node 24** (`.nvmrc` + `engines` no `package.json`).
 
-O script de start carrega o **nvm** automaticamente. Na primeira vez, como o usuário da TV:
+O script de start carrega o **nvm** automaticamente e **recusa** `/usr/bin/node` (v18 do apt). Na primeira vez, como o usuário da TV:
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash
 source ~/.nvm/nvm.sh
 nvm install 24
 nvm alias default 24
-node -v   # deve mostrar v24.x
+hash -r
+which node   # deve ser ~/.nvm/versions/node/v24.../bin/node
+node -v      # v24.x
 ```
+
+Se `run-server.sh` ainda mostrar Node 18: o `npm` do sistema (`/usr/bin/npm`) tem shebang fixo no 18. Confirme `which npm` após o nvm e rode de novo o start.
 
 ### Primeira vez no servidor
 
