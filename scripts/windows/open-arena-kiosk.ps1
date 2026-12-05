@@ -9,7 +9,7 @@
 #   powershell.exe -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\caminho\open-arena-kiosk.ps1"
 
 param(
-  [string]$ArenaUrl = "http://192.168.0.220:3000/arena",
+  [string]$ArenaUrl = "http://192.168.0.220:3000/arena?kiosk=1",
   [int]$MaxWaitSeconds = 180,
   [int]$RetrySeconds = 3
 )

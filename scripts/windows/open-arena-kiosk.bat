@@ -6,7 +6,7 @@ REM    Win+R -> shell:startup -> colar atalho
 REM Ou chame o PowerShell (recomendado — espera o servidor subir):
 REM    powershell -ExecutionPolicy Bypass -File "%~dp0open-arena-kiosk.ps1"
 
-set ARENA_URL=http://192.168.0.220:3000/arena
+set ARENA_URL=http://192.168.0.220:3000/arena?kiosk=1
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0open-arena-kiosk.ps1" -ArenaUrl "%ARENA_URL%"
 exit /b %ERRORLEVEL%

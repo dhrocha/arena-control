@@ -53,9 +53,16 @@ function useNow(tickMs = 250): number {
   return now;
 }
 
+function isKioskLaunch(): boolean {
+  if (typeof window === "undefined") return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.has("kiosk") || params.get("mode") === "kiosk";
+}
+
 export function ArenaPage() {
   const { connected, state, lastEffect, send } = useArenaSocket({ role: "arena" });
-  const [ready, setReady] = useState(false);
+  const kiosk = useRef(isKioskLaunch()).current;
+  const [ready, setReady] = useState(kiosk);
   const playedKeyRef = useRef<string | null>(null);
   const clock = useLocalClock();
   const now = useNow();
@@ -67,6 +74,14 @@ export function ArenaPage() {
   useEffect(() => {
     void audioManager.preload(AUDIO_URLS);
   }, []);
+
+  // Kiosk (--kiosk / ?kiosk=1): skip gate and unlock audio without a click.
+  useEffect(() => {
+    if (!kiosk) return;
+    audioManager.unlock();
+    setReady(true);
+    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  }, [kiosk]);
 
   useEffect(() => {
     if (state?.settings) {

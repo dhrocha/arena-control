@@ -36,13 +36,40 @@ cd /opt/arena-control
 ./scripts/debian/arena-update-and-start.sh
 ```
 
-Variáveis úteis: `APP_DIR`, `BRANCH`, `PORT`, `SKIP_GIT=1`, `SKIP_BUILD=1`.
+Variáveis úteis: `APP_DIR`, `BRANCH`, `PORT`, `SKIP_GIT=1`, `SKIP_BUILD=1`, `SKIP_BROWSER=1`.
+
+### Navegador arena (kiosk) — Linux Mint (máquina do servidor = TV)
+
+No Mint da quadra o próprio servidor deve abrir a arena em tela cheia.
+
+Ao terminar o start, o script:
+
+1. Instala autostart em `~/.config/autostart/arena-control-kiosk.desktop` (abre no login do Cinnamon)
+2. Chama `open-arena-kiosk.sh`: espera `/api/health`, detecta a sessão gráfica (`:0` + usuário logado) e abre Chromium/Firefox em **kiosk** em `/arena?kiosk=1`
+
+Funciona mesmo se o start rodar com `sudo` / sem `DISPLAY` — ele localiza o usuário da TV e lança o browser na sessão dele.
+
+```bash
+# start completo (servidor + kiosk na tela do Mint)
+./scripts/debian/arena-update-and-start.sh
+
+# só o kiosk (servidor já no ar)
+./scripts/debian/open-arena-kiosk.sh
+
+# só instalar o autostart do login
+./scripts/debian/install-mint-autostart.sh
+
+# start sem abrir navegador
+SKIP_BROWSER=1 ./scripts/debian/arena-update-and-start.sh
+```
+
+Recomendado na TV: `sudo apt install -y chromium-browser` (ou use o Firefox já do Mint). Login automático no usuário da quadra + sem bloqueio de tela.
 
 ---
 
 ## PC da TV / Windows (`scripts/windows`)
 
-Abre o navegador em **kiosk** na rota `/arena` ao entrar no Windows.
+Abre o navegador em **kiosk** na rota `/arena?kiosk=1` ao entrar no Windows.
 
 1. Copie a pasta `scripts/windows` para o PC da TV (ex.: `C:\ArenaControl\`).
 2. Edite a URL do servidor Debian em `open-arena-kiosk.bat` ou passe `-ArenaUrl` no `.ps1`.

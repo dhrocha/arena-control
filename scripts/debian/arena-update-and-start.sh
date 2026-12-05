@@ -10,8 +10,10 @@
 #   BRANCH       branch git (padrão: main)
 #   PORT         porta HTTP (padrão: 3000)
 #   SERVICE      nome do unit systemd (padrão: arena-control). Se existir, usa restart.
-#   SKIP_GIT=1   não faz git pull
-#   SKIP_BUILD=1 não roda npm install/build
+#   SKIP_GIT=1      não faz git pull
+#   SKIP_BUILD=1    não roda npm install/build
+#   SKIP_BROWSER=1  não abre o navegador kiosk /arena
+#   OPEN_ARENA=0    alias de SKIP_BROWSER=1
 
 set -euo pipefail
 
@@ -23,6 +25,33 @@ PORT="${PORT:-3000}"
 SERVICE="${SERVICE:-arena-control}"
 LOG_DIR="${LOG_DIR:-$APP_DIR/data/logs}"
 PID_FILE="${PID_FILE:-$APP_DIR/data/arena-control.pid}"
+KIOSK_SCRIPT="${SCRIPT_DIR}/open-arena-kiosk.sh"
+AUTOSTART_SCRIPT="${SCRIPT_DIR}/install-mint-autostart.sh"
+
+if [[ "${OPEN_ARENA:-1}" == "0" ]]; then
+  SKIP_BROWSER=1
+fi
+
+ensure_scripts_executable() {
+  chmod +x "$KIOSK_SCRIPT" "$AUTOSTART_SCRIPT" 2>/dev/null || true
+}
+
+install_mint_autostart() {
+  ensure_scripts_executable
+  if [[ -x "$AUTOSTART_SCRIPT" ]]; then
+    echo "→ Autostart Linux Mint (kiosk no login)"
+    PORT="$PORT" APP_DIR="$APP_DIR" "$AUTOSTART_SCRIPT" || true
+  fi
+}
+
+open_arena_kiosk() {
+  ensure_scripts_executable
+  if [[ -x "$KIOSK_SCRIPT" ]]; then
+    PORT="$PORT" SKIP_BROWSER="${SKIP_BROWSER:-0}" "$KIOSK_SCRIPT" || true
+  else
+    echo "AVISO: $KIOSK_SCRIPT não encontrado/executável"
+  fi
+}
 
 cd "$APP_DIR"
 
@@ -121,6 +150,8 @@ if systemctl list-unit-files "${SERVICE}.service" &>/dev/null \
   sudo systemctl restart "$SERVICE"
   sudo systemctl --no-pager --full status "$SERVICE" | head -20 || true
   echo "OK — serviço systemd reiniciado. Migrações do banco aplicam na subida."
+  install_mint_autostart
+  open_arena_kiosk
   exit 0
 fi
 
@@ -136,6 +167,8 @@ sleep 2
 if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   echo "OK — servidor rodando PID $(cat "$PID_FILE") na porta $PORT"
   echo "    Arena TV: http://$(hostname -I 2>/dev/null | awk '{print $1}'):${PORT}/arena"
+  install_mint_autostart
+  open_arena_kiosk
 else
   echo "ERRO: processo não ficou ativo. Veja $LOG_FILE" >&2
   exit 1
