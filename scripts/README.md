@@ -58,32 +58,29 @@ Variáveis úteis: `APP_DIR`, `BRANCH`, `PORT`, `SKIP_GIT=1`, `SKIP_BUILD=1`, `S
 
 ### Navegador arena (kiosk) — Linux Mint (máquina do servidor = TV)
 
-No Mint da quadra o próprio servidor deve abrir a arena em tela cheia.
+No Mint da quadra, no **login** deve subir o servidor (se estiver parado) **e** abrir o kiosk — sem clicar.
 
-Ao terminar o start, o script:
+O fluxo do autostart é `start-arena-session.sh`:
 
-1. Instala autostart em `~/.config/autostart/arena-control-kiosk.desktop` (abre no login do Cinnamon)
-2. Chama `open-arena-kiosk.sh`: espera `/api/health`, detecta a sessão gráfica (`:0` + usuário logado) e abre Chromium/Firefox em **kiosk** em `/arena?kiosk=1`
-
-Funciona mesmo se o start rodar com `sudo` / sem `DISPLAY` — ele localiza o usuário da TV e lança o browser na sessão dele.
+1. Se `http://127.0.0.1:PORT/api/health` não responde → inicia `run-server.sh` (Node 24)
+2. Espera a porta
+3. Abre Chromium/Firefox em kiosk (`/arena?kiosk=1`)
 
 ```bash
-# start completo (servidor + kiosk na tela do Mint)
+# start completo (git/build + servidor + kiosk agora)
 ./scripts/debian/arena-update-and-start.sh
 
-# só o kiosk (servidor já no ar)
-./scripts/debian/open-arena-kiosk.sh
+# sessão TV: sobe servidor se preciso + kiosk (mesmo do autostart)
+./scripts/debian/start-arena-session.sh
 
-# autostart no login + atalho na Área de Trabalho
+# reinstala autostart no login + atalho na Área de Trabalho
 ./scripts/debian/install-mint-autostart.sh
 
 # start sem abrir navegador
 SKIP_BROWSER=1 ./scripts/debian/arena-update-and-start.sh
 ```
 
-**Lançador na Área de Trabalho:** use o gerado pelo `install-mint-autostart.sh`, com **Terminal=false** (sem “Executar no terminal”). Se o terminal fecha no fim do script, o Mint manda SIGHUP e o Chromium morre — o script agora usa `setsid`/`nohup` para evitar isso.
-
-Recomendado na TV: `sudo apt install -y chromium` (ou `chromium-browser`). Login automático no usuário da quadra + sem bloqueio de tela.
+Recomendado na TV: login automático no Cinnamon, `sudo apt install -y chromium`, sem bloqueio de tela. Lançador da mesa com **Terminal=false**.
 
 ---
 

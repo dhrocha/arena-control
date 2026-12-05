@@ -29,6 +29,7 @@ PID_FILE="${PID_FILE:-$APP_DIR/data/arena-control.pid}"
 KIOSK_SCRIPT="${SCRIPT_DIR}/open-arena-kiosk.sh"
 AUTOSTART_SCRIPT="${SCRIPT_DIR}/install-mint-autostart.sh"
 RUN_SERVER_SCRIPT="${SCRIPT_DIR}/run-server.sh"
+SESSION_SCRIPT="${SCRIPT_DIR}/start-arena-session.sh"
 NODE_MAJOR="${NODE_MAJOR:-24}"
 
 # shellcheck disable=SC1091
@@ -40,7 +41,7 @@ fi
 
 ensure_scripts_executable() {
   chmod +x "$KIOSK_SCRIPT" "$AUTOSTART_SCRIPT" "$RUN_SERVER_SCRIPT" \
-    "${SCRIPT_DIR}/ensure-node24.sh" 2>/dev/null || true
+    "$SESSION_SCRIPT" "${SCRIPT_DIR}/ensure-node24.sh" 2>/dev/null || true
 }
 
 install_mint_autostart() {
