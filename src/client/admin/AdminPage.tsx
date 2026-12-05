@@ -621,6 +621,11 @@ export function AdminPage() {
             setMvpOpen(false);
             setMvpTeamId(null);
           }}
+          onSelectManual={(teamId, playerName) => {
+            safeSend({ type: "SELECT_MVP", payload: { teamId, playerName } });
+            setMvpOpen(false);
+            setMvpTeamId(null);
+          }}
         />
       )}
 
@@ -652,6 +657,7 @@ function MvpPickerModal({
   onSelectTeam,
   onClose,
   onSelectPlayer,
+  onSelectManual,
 }: {
   matchSport: Sport;
   home: Team;
@@ -662,7 +668,9 @@ function MvpPickerModal({
   onSelectTeam: (teamId: string | null) => void;
   onClose: () => void;
   onSelectPlayer: (playerId: string) => void;
+  onSelectManual: (teamId: string, playerName: string) => void;
 }) {
+  const [manualName, setManualName] = useState("");
   const selectedTeam = selectedTeamId === away.id ? away : selectedTeamId === home.id ? home : null;
   const teamPlayers = selectedTeam
     ? players
@@ -681,7 +689,13 @@ function MvpPickerModal({
         <header className="admin-mvp-header">
           <div>
             <h2>Craque da Partida</h2>
-            <p>{selectedTeam ? "Selecione o jogador" : "Escolha o time do craque"}</p>
+            <p>
+              {selectedTeam
+                ? teamPlayers.length
+                  ? "Selecione o jogador ou digite o nome"
+                  : "Digite o nome do craque"
+                : "Escolha o time do craque"}
+            </p>
           </div>
           <button type="button" className="btn-ghost" onClick={onClose}>
             Fechar
@@ -710,12 +724,14 @@ function MvpPickerModal({
             <button
               type="button"
               className="btn-ghost admin-mvp-back"
-              onClick={() => onSelectTeam(null)}
+              onClick={() => {
+                setManualName("");
+                onSelectTeam(null);
+              }}
             >
               ← Trocar time ({selectedTeam.shortName})
             </button>
             <div className="admin-mvp-players">
-              {teamPlayers.length === 0 && <p>Nenhum jogador ativo neste time.</p>}
               {teamPlayers.map((p) => {
                 const stat = countPlayerStat(matchSport, events, p.id);
                 return (
@@ -729,6 +745,27 @@ function MvpPickerModal({
                 );
               })}
             </div>
+            <div className="field" style={{ marginTop: "0.85rem" }}>
+              <label>Nome manual (sem cadastro)</label>
+              <input
+                value={manualName}
+                onChange={(e) => setManualName(e.target.value)}
+                placeholder="Ex.: João Silva"
+                maxLength={40}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!manualName.trim()}
+              onClick={() => {
+                const name = manualName.trim();
+                if (!name) return;
+                onSelectManual(selectedTeam.id, name);
+              }}
+            >
+              Confirmar craque
+            </button>
           </>
         )}
       </div>

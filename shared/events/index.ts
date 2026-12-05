@@ -38,7 +38,10 @@ export type ClientCommand =
       payload: { teamId: string; playerId?: string; ownGoal?: boolean };
     }
   | { type: "UNDO_LAST_GOAL"; payload?: Record<string, never> }
-  | { type: "SELECT_MVP"; payload: { playerId: string } }
+  | {
+      type: "SELECT_MVP";
+      payload: { playerId?: string; teamId?: string; playerName?: string };
+    }
   | { type: "TRIGGER_EFFECT"; payload: { effectType: EffectType; teamId?: string; playerId?: string } }
   | { type: "CANCEL_EFFECT"; payload?: Record<string, never> }
   | { type: "TIMER_RESET"; payload?: Record<string, never> }

@@ -72,7 +72,13 @@ export function EffectLayer({ effect, state }: Props) {
           />
         )}
         {(effect.type === "MVP" || effect.type === "VOLLEY_MVP") && (
-          <MvpEffect team={team} player={player} />
+          <MvpEffect
+            team={team}
+            player={player}
+            playerName={
+              typeof effect.metadata?.playerName === "string" ? effect.metadata.playerName : null
+            }
+          />
         )}
         {effect.type === "MVP_TEASE" && (
           <MvpTeaseEffect text={displayText(effect.text, "O CRAQUE DA PARTIDA")} />
@@ -674,10 +680,13 @@ function MatchEndEffect({
 function MvpEffect({
   team,
   player,
+  playerName,
 }: {
   team?: Team | null;
   player?: Player | null;
+  playerName?: string | null;
 }) {
+  const displayName = player?.nickname || player?.name || playerName?.trim() || "CRAQUE";
   return (
     <div
       className="fx-mvp"
@@ -687,9 +696,9 @@ function MvpEffect({
     >
       <div className="fx-mvp-badge craque">CRAQUE DA PARTIDA</div>
       <div className="fx-mvp-photo">
-        {player?.photo ? <img src={player.photo} alt="" /> : <span>{player?.shirtNumber ?? "?"}</span>}
+        {player?.photo ? <img src={player.photo} alt="" /> : <span>{player?.shirtNumber ?? "★"}</span>}
       </div>
-      <h1>{player?.nickname || player?.name}</h1>
+      <h1>{displayName}</h1>
       <h2 style={{ color: team?.secondaryColor }}>{team?.name}</h2>
     </div>
   );

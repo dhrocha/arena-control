@@ -49,6 +49,7 @@ export function ControlPage() {
   const [screen, setScreen] = useState<Screen>(savedPin ? "home" : "pin");
   const [goalTeamId, setGoalTeamId] = useState<string | null>(null);
   const [mvpTeamId, setMvpTeamId] = useState<string | null>(null);
+  const [mvpManualName, setMvpManualName] = useState("");
   const [editingTeam, setEditingTeam] = useState<Team | null>(null);
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [promoOpen, setPromoOpen] = useState(false);
@@ -309,9 +310,10 @@ export function ControlPage() {
           <h1>{mvpTeam.shortName}</h1>
           <Conn connected={connected} />
         </header>
-        <p className="ctrl-hint">Selecione o jogador</p>
+        <p className="ctrl-hint">
+          {players.length ? "Selecione o jogador ou digite o nome" : "Digite o nome do craque"}
+        </p>
         <div className="ctrl-list">
-          {players.length === 0 && <p className="ctrl-hint">Nenhum jogador ativo neste time.</p>}
           {players.map((p) => {
             const stat = countPlayerStat(match.sport, events, p.id);
             return (
@@ -322,6 +324,7 @@ export function ControlPage() {
                 onClick={() => {
                   if (safeSend({ type: "SELECT_MVP", payload: { playerId: p.id } })) {
                     setMvpTeamId(null);
+                    setMvpManualName("");
                     setScreen("home");
                   }
                 }}
@@ -334,6 +337,38 @@ export function ControlPage() {
               </button>
             );
           })}
+        </div>
+        <div className="ctrl-form" style={{ marginTop: "1rem" }}>
+          <div className="field">
+            <label>Nome manual (sem cadastro)</label>
+            <input
+              value={mvpManualName}
+              onChange={(e) => setMvpManualName(e.target.value)}
+              placeholder="Ex.: João Silva"
+              maxLength={40}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn-primary btn-lg"
+            disabled={!mvpManualName.trim()}
+            onClick={() => {
+              const playerName = mvpManualName.trim();
+              if (!playerName) return;
+              if (
+                safeSend({
+                  type: "SELECT_MVP",
+                  payload: { teamId: mvpTeam.id, playerName },
+                })
+              ) {
+                setMvpTeamId(null);
+                setMvpManualName("");
+                setScreen("home");
+              }
+            }}
+          >
+            CONFIRMAR CRAQUE
+          </button>
         </div>
       </div>
     );

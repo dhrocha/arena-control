@@ -276,7 +276,7 @@ function handleCommand(
         engine.undoLastGoal();
         break;
       case "SELECT_MVP":
-        engine.selectMvp(cmd.payload.playerId);
+        engine.selectMvp(cmd.payload);
         break;
       case "TRIGGER_EFFECT":
         engine.triggerEffect(cmd.payload.effectType, {

@@ -449,7 +449,12 @@ export class MatchEngine {
     if (match.status !== "halftime") {
       throw new Error("Segundo tempo só após o intervalo");
     }
+    // Cancel HALF_TIME effect / pending carousel restart, then restore scoreboard.
+    // Otherwise arenaView stays "sponsor_carousel" with null sponsorDisplay → black screen.
+    this.clearEffect(false);
+    this.clearEffectQueue();
     this.stopSponsorCarousel();
+    this.arenaView = "scoreboard";
     this.resumeMatch();
   }
 
@@ -591,20 +596,38 @@ export class MatchEngine {
     eventBus.emit("STATE_CHANGED", null);
   }
 
-  selectMvp(playerId: string): void {
+  selectMvp(input: { playerId?: string; teamId?: string; playerName?: string }): void {
     const match = this.requireMatch();
-    const player = this.db.getPlayer(playerId);
-    if (!player) throw new Error("Jogador não encontrado");
+    let teamId: string;
+    let playerId: string | null = null;
+    let playerName: string | undefined;
+
+    if (input.playerId) {
+      const player = this.db.getPlayer(input.playerId);
+      if (!player) throw new Error("Jogador não encontrado");
+      teamId = player.teamId;
+      playerId = player.id;
+    } else {
+      const name = input.playerName?.trim();
+      const tid = input.teamId?.trim();
+      if (!name) throw new Error("Informe o nome do craque");
+      if (!tid) throw new Error("Informe o time do craque");
+      if (tid !== match.homeTeamId && tid !== match.awayTeamId) {
+        throw new Error("Time inválido para o craque");
+      }
+      teamId = tid;
+      playerName = name;
+    }
 
     this.db.updateMatch(match.id, { mvpPlayerId: playerId });
     this.db.addEvent({
       matchId: match.id,
       type: "MVP",
-      teamId: player.teamId,
+      teamId,
       playerId,
       timestamp: Date.now(),
       matchTime: this.getElapsedMs(match),
-      metadata: null,
+      metadata: playerName ? { playerName } : null,
     });
 
     if (match.mode === "gameday") {
@@ -618,22 +641,32 @@ export class MatchEngine {
       const sponsorMeta = mvpSponsor
         ? { sponsorId: mvpSponsor.id, sponsorName: mvpSponsor.name }
         : undefined;
+      const metadata = {
+        ...(sponsorMeta ?? {}),
+        ...(playerName ? { playerName } : {}),
+      };
+      const effectMeta = Object.keys(metadata).length ? metadata : undefined;
       const mvpType: EffectType = match.sport === "VOLLEYBALL" ? "VOLLEY_MVP" : "MVP";
+      const playerIdOrUndef = playerId ?? undefined;
 
-      this.enqueueEffect("MVP_TEASE", { teamId: player.teamId, playerId, metadata: sponsorMeta });
+      this.enqueueEffect("MVP_TEASE", {
+        teamId,
+        playerId: playerIdOrUndef,
+        metadata: effectMeta,
+      });
       if (mvpSponsor) {
         this.enqueueEffect("MVP_SPONSOR", {
-          teamId: player.teamId,
-          playerId,
+          teamId,
+          playerId: playerIdOrUndef,
           duration: 5000,
-          metadata: sponsorMeta,
+          metadata: effectMeta,
         });
       }
       this.enqueueEffect(mvpType, {
-        teamId: player.teamId,
-        playerId,
+        teamId,
+        playerId: playerIdOrUndef,
         duration: 10000,
-        metadata: sponsorMeta,
+        metadata: effectMeta,
       });
       // Fallback if VOLLEY_MVP missing
       if (mvpType === "VOLLEY_MVP" && !this.db.getEffectByType("VOLLEY_MVP")?.enabled) {
