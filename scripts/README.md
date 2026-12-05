@@ -74,14 +74,16 @@ Funciona mesmo se o start rodar com `sudo` / sem `DISPLAY` — ele localiza o us
 # só o kiosk (servidor já no ar)
 ./scripts/debian/open-arena-kiosk.sh
 
-# só instalar o autostart do login
+# autostart no login + atalho na Área de Trabalho
 ./scripts/debian/install-mint-autostart.sh
 
 # start sem abrir navegador
 SKIP_BROWSER=1 ./scripts/debian/arena-update-and-start.sh
 ```
 
-Recomendado na TV: `sudo apt install -y chromium-browser` (ou use o Firefox já do Mint). Login automático no usuário da quadra + sem bloqueio de tela.
+**Lançador na Área de Trabalho:** use o gerado pelo `install-mint-autostart.sh`, com **Terminal=false** (sem “Executar no terminal”). Se o terminal fecha no fim do script, o Mint manda SIGHUP e o Chromium morre — o script agora usa `setsid`/`nohup` para evitar isso.
+
+Recomendado na TV: `sudo apt install -y chromium` (ou `chromium-browser`). Login automático no usuário da quadra + sem bloqueio de tela.
 
 ---
 

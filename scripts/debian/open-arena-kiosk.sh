@@ -262,16 +262,23 @@ fi
 sleep 0.4
 
 run_as_gui() {
+  # setsid + nohup: o Chromium sobrevive quando o lançador/.desktop fecha o terminal
+  local log_file="${USER_DATA_DIR}/chromium-kiosk.log"
+  mkdir -p "$USER_DATA_DIR"
+
   if [[ "$(id -un)" == "$GUI_USER_VAL" ]]; then
-    mkdir -p "$USER_DATA_DIR"
-    "$@" &
-    disown || true
+    if command -v setsid >/dev/null 2>&1; then
+      setsid "$@" >>"$log_file" 2>&1 </dev/null &
+    else
+      nohup "$@" >>"$log_file" 2>&1 </dev/null &
+    fi
+    disown 2>/dev/null || true
   else
     sudo -u "$GUI_USER_VAL" -H \
       DISPLAY="${DISPLAY:-:0}" \
       XAUTHORITY="$XAUTHORITY" \
       DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u "$GUI_USER_VAL")/bus" \
-      bash -lc "mkdir -p $(printf %q "$USER_DATA_DIR") && nohup $(printf '%q ' "$@") >/dev/null 2>&1 &"
+      bash -lc "mkdir -p $(printf %q "$USER_DATA_DIR") && (command -v setsid >/dev/null && setsid $(printf '%q ' "$@") || nohup $(printf '%q ' "$@")) >>$(printf %q "$log_file") 2>&1 </dev/null &"
   fi
 }
 
