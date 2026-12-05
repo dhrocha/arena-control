@@ -89,6 +89,65 @@
   justify-content: center !important;
 }
 
+.effects-sound-current {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+.effects-sound-current code {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.effects-sound-preview {
+  width: 100%;
+  margin-bottom: 0.65rem;
+}
+
+.effects-sound-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.effects-sound-actions .file-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.4rem;
+  padding: 0 0.9rem;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.effects-sound-actions .file-btn.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.effects-sound-hint {
+  display: block;
+  margin-top: 0.45rem;
+  color: var(--text-dim);
+  line-height: 1.35;
+}
+
+.effects-sound-err {
+  margin: 0.45rem 0 0;
+  color: var(--danger, #ff6b6b);
+  font-size: 0.85rem;
+}
+
+.effects-sound-ok {
+  margin: 0.45rem 0 0;
+  color: var(--ok, #6dd48a);
+  font-size: 0.85rem;
+}
+
 @media (max-width: 860px) {
   .effects-filters {
     grid-template-columns: 1fr;

@@ -40,10 +40,28 @@ const upload = multer({
 
 /** Sponsor / promo videos — arena clips can exceed 50MB (e.g. ~84MB MP4). */
 const MEDIA_UPLOAD_MAX_BYTES = 200 * 1024 * 1024;
+/** Custom effect sounds (mp3/wav/ogg). */
+const AUDIO_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 
 const mediaUpload = multer({
   storage,
   limits: { fileSize: MEDIA_UPLOAD_MAX_BYTES },
+});
+
+const audioUpload = multer({
+  storage,
+  limits: { fileSize: AUDIO_UPLOAD_MAX_BYTES },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const mime = (file.mimetype || "").toLowerCase();
+    const okExt = [".mp3", ".wav", ".ogg", ".m4a", ".aac"].includes(ext);
+    const okMime = mime.startsWith("audio/") || mime === "application/octet-stream";
+    if (okExt || okMime) {
+      cb(null, true);
+      return;
+    }
+    cb(new Error("Envie um áudio (mp3, wav, ogg, m4a)"));
+  },
 });
 
 function detectMediaType(
@@ -60,14 +78,17 @@ function detectMediaType(
   return "image";
 }
 
-function multerErrorMessage(err: unknown): string | null {
+function multerErrorMessage(err: unknown, maxBytes = MEDIA_UPLOAD_MAX_BYTES): string | null {
   if (!err || typeof err !== "object") return null;
   const code = "code" in err ? String((err as { code?: string }).code) : "";
   if (code === "LIMIT_FILE_SIZE") {
-    return `Arquivo muito grande (máx. ${Math.round(MEDIA_UPLOAD_MAX_BYTES / (1024 * 1024))} MB)`;
+    return `Arquivo muito grande (máx. ${Math.round(maxBytes / (1024 * 1024))} MB)`;
   }
   if (err instanceof multer.MulterError) {
     return err.message || "Falha no upload";
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
   }
   return null;
 }
@@ -589,6 +610,40 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
 
   api.put("/effects/:id", (req, res) => {
     const effect = engine.updateEffect(req.params.id, req.body as Partial<Effect>);
+    if (!effect) {
+      res.status(404).json({ error: "Efeito não encontrado" });
+      return;
+    }
+    res.json(effect);
+  });
+
+  api.post("/effects/:id/sound", (req, res) => {
+    audioUpload.single("sound")(req, res, (err) => {
+      const multerMsg = multerErrorMessage(err, AUDIO_UPLOAD_MAX_BYTES);
+      if (multerMsg) {
+        res.status(400).json({ error: multerMsg });
+        return;
+      }
+      if (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : "Falha no upload" });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: "Arquivo de áudio ausente" });
+        return;
+      }
+      const sound = `/uploads/${req.file.filename}`;
+      const effect = engine.updateEffect(req.params.id, { sound });
+      if (!effect) {
+        res.status(404).json({ error: "Efeito não encontrado" });
+        return;
+      }
+      res.json(effect);
+    });
+  });
+
+  api.delete("/effects/:id/sound", (req, res) => {
+    const effect = engine.updateEffect(req.params.id, { sound: null });
     if (!effect) {
       res.status(404).json({ error: "Efeito não encontrado" });
       return;

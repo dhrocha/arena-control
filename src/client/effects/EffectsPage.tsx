@@ -35,10 +35,14 @@ export function EffectsPage() {
   const [editing, setEditing] = useState<Effect | null>(null);
   const [sportFilter, setSportFilter] = useState<SportFilter>("ALL");
   const [eventFilter, setEventFilter] = useState<EventFilter>("ALL");
+  const [soundBusy, setSoundBusy] = useState(false);
+  const [soundErr, setSoundErr] = useState<string | null>(null);
+  const [soundMsg, setSoundMsg] = useState<string | null>(null);
 
   const reload = async () => {
     const list = (await fetch("/api/effects").then((r) => r.json())) as Effect[];
     setEffects(list);
+    return list;
   };
 
   useEffect(() => {
@@ -113,7 +117,14 @@ export function EffectsPage() {
                   </small>
                 </div>
                 <div className="fx-actions">
-                  <button type="button" onClick={() => setEditing(fx)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(fx);
+                      setSoundErr(null);
+                      setSoundMsg(null);
+                    }}
+                  >
                     EDITAR
                   </button>
                   <button
@@ -169,10 +180,104 @@ export function EffectsPage() {
             </div>
             <div className="field">
               <label>Som</label>
-              <input
-                value={editing.sound ?? ""}
-                onChange={(e) => setEditing({ ...editing, sound: e.target.value })}
-              />
+              <p className="effects-sound-current">
+                {editing.sound ? (
+                  <>
+                    Atual: <code>{editing.sound}</code>
+                  </>
+                ) : (
+                  "Nenhum áudio cadastrado"
+                )}
+              </p>
+              {editing.sound && (
+                <audio key={editing.sound} className="effects-sound-preview" controls src={editing.sound} preload="metadata" />
+              )}
+              <div className="effects-sound-actions">
+                <label className={`file-btn btn-ghost${soundBusy ? " disabled" : ""}`}>
+                  {soundBusy ? "Enviando…" : "Selecionar novo áudio"}
+                  <input
+                    type="file"
+                    accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/aac,.mp3,.wav,.ogg,.m4a,.aac"
+                    hidden
+                    disabled={soundBusy}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file || !editing) return;
+                      setSoundErr(null);
+                      setSoundMsg(null);
+                      setSoundBusy(true);
+                      try {
+                        const fd = new FormData();
+                        fd.append("sound", file);
+                        const res = await fetch(`/api/effects/${editing.id}/sound`, {
+                          method: "POST",
+                          body: fd,
+                        });
+                        const body = (await res.json().catch(() => null)) as
+                          | (Effect & { error?: string })
+                          | { error?: string }
+                          | null;
+                        if (!res.ok) {
+                          setSoundErr(
+                            body && "error" in body && body.error
+                              ? body.error
+                              : "Falha no upload do áudio"
+                          );
+                          return;
+                        }
+                        const updated = body as Effect;
+                        setEditing(updated);
+                        setSoundMsg("Áudio substituído.");
+                        await reload();
+                      } finally {
+                        setSoundBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+                {editing.sound && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={soundBusy}
+                    onClick={async () => {
+                      setSoundErr(null);
+                      setSoundMsg(null);
+                      setSoundBusy(true);
+                      try {
+                        const res = await fetch(`/api/effects/${editing.id}/sound`, {
+                          method: "DELETE",
+                        });
+                        const body = (await res.json().catch(() => null)) as
+                          | (Effect & { error?: string })
+                          | { error?: string }
+                          | null;
+                        if (!res.ok) {
+                          setSoundErr(
+                            body && "error" in body && body.error
+                              ? body.error
+                              : "Falha ao remover áudio"
+                          );
+                          return;
+                        }
+                        setEditing(body as Effect);
+                        setSoundMsg("Áudio removido.");
+                        await reload();
+                      } finally {
+                        setSoundBusy(false);
+                      }
+                    }}
+                  >
+                    Remover áudio
+                  </button>
+                )}
+              </div>
+              {soundErr && <p className="effects-sound-err">{soundErr}</p>}
+              {soundMsg && <p className="effects-sound-ok">{soundMsg}</p>}
+              <small className="effects-sound-hint">
+                Aceita mp3, wav, ogg ou m4a (máx. 20 MB). O áudio é aplicado na hora, sem precisar salvar.
+              </small>
             </div>
             <label className="check">
               <input
