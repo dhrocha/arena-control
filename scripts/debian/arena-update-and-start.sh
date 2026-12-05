@@ -62,8 +62,10 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
     exit 1
   fi
   echo "→ Node $(node -v) / npm $(npm -v)"
-  echo "→ npm install (inclui devDeps: vite/tsc/tsx usados no build e no start)"
-  npm install
+  # Com NODE_ENV=production o npm omite devDependencies por padrão.
+  # vite / tsc / tsx são devDeps e são necessários no build e no start.
+  echo "→ npm install --include=dev (vite/tsc/tsx)"
+  npm install --include=dev
   # Native addon (Node ABI / Debian)
   echo "→ npm rebuild better-sqlite3"
   npm rebuild better-sqlite3
