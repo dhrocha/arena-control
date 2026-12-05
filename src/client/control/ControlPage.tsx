@@ -140,7 +140,7 @@ export function ControlPage() {
     );
   }
 
-  if (screen === "new-match" || (!match && screen === "home")) {
+  if (screen === "new-match") {
     return (
       <NewMatchScreen
         connected={connected}
@@ -732,7 +732,7 @@ export function ControlPage() {
                     },
                     {
                       key: "promo",
-                      label: "VÍDEO",
+                      label: "VÍDEO AVULSO",
                       disabled: false,
                       run: () => setPromoOpen(true),
                     },
@@ -752,7 +752,11 @@ export function ControlPage() {
             </section>
           )}
 
-          {(isVolleyball || !isGameDay || match?.status === "finished" || !match) && (
+          {/* Vôlei, pelada, fim, countdown ou qualquer estado sem o grid de efeitos do futebol */}
+          {(isVolleyball ||
+            !isGameDay ||
+            match.status === "finished" ||
+            match.status === "countdown") && (
             <section className="ctrl-effects">
               <h2>TELA</h2>
               <div className="ctrl-effects-grid">
@@ -763,7 +767,7 @@ export function ControlPage() {
                   PATROCÍNIOS
                 </button>
                 <button type="button" onClick={() => setPromoOpen(true)}>
-                  VÍDEO
+                  VÍDEO AVULSO
                 </button>
                 <button type="button" onClick={() => safeSend({ type: "CANCEL_EFFECT" })}>
                   LIMPAR
@@ -791,13 +795,14 @@ export function ControlPage() {
 
       {!match && (
         <section className="ctrl-effects" style={{ marginTop: "1rem" }}>
+          <p className="ctrl-hint">Sem partida ativa — use a tela ou inicie um jogo em PARTIDA.</p>
           <h2>TELA</h2>
           <div className="ctrl-effects-grid">
             <button type="button" onClick={() => safeSend({ type: "SHOW_SPONSORS" })}>
               PATROCÍNIOS
             </button>
             <button type="button" onClick={() => setPromoOpen(true)}>
-              VÍDEO
+              VÍDEO AVULSO
             </button>
             <button type="button" onClick={() => safeSend({ type: "CANCEL_EFFECT" })}>
               LIMPAR

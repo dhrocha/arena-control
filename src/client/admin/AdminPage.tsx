@@ -449,7 +449,7 @@ export function AdminPage() {
                       },
                       {
                         key: "promo",
-                        label: "VÍDEO",
+                        label: "VÍDEO AVULSO",
                         disabled: false,
                         onClick: () => setPromoOpen(true),
                       },
