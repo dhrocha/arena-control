@@ -392,10 +392,13 @@ export class MatchEngine {
   resumeMatch(): void {
     const match = this.requireMatch();
     if (match.status !== "paused" && match.status !== "halftime") return;
+    const fromHalftime = match.status === "halftime";
     this.db.updateMatch(match.id, {
       status: "playing",
       startedAt: Date.now(),
-      currentPeriod: match.status === "halftime" ? 2 : match.currentPeriod,
+      currentPeriod: fromHalftime ? 2 : match.currentPeriod,
+      // Each half has its own clock; start 2nd half at 00:00.
+      ...(fromHalftime ? { accumulatedMs: 0 } : {}),
     });
     eventBus.emit("STATE_CHANGED", null);
   }

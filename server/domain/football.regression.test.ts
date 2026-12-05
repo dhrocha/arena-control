@@ -101,14 +101,21 @@ describe("regressão futebol", () => {
     engine.resumeMatch();
     expect(db.getActiveMatch()?.status).toBe("playing");
 
+    // Simulate end of 1st half clock so secondHalf must reset it.
+    const mid = db.getActiveMatch()!;
+    db.updateMatch(mid.id, { accumulatedMs: 20 * 60 * 1000, startedAt: null, status: "paused" });
+    engine.resumeMatch();
+
     engine.halfTime();
     expect(db.getActiveMatch()?.status).toBe("halftime");
     expect(db.getActiveMatch()?.currentPeriod).toBe(1);
+    expect(db.getActiveMatch()?.accumulatedMs).toBeGreaterThanOrEqual(20 * 60 * 1000);
 
     engine.secondHalf();
     const match = db.getActiveMatch()!;
     expect(match.status).toBe("playing");
     expect(match.currentPeriod).toBe(2);
+    expect(match.accumulatedMs).toBe(0);
   });
 
   it("game day inicia em countdown e MVP", () => {
