@@ -1,0 +1,19 @@
+# Copiado para ~/.config/systemd/user/arena-session.service pelo install-mint-autostart.sh
+# Não edite este exemplo no repo para paths locais — o install gera o unit final.
+
+[Unit]
+Description=Arena Control — sobe servidor e abre kiosk no login
+After=graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=oneshot
+# Mantém o unit "ativo" após o script retornar (Chromium segue em setsid)
+RemainAfterExit=yes
+Environment=DISPLAY=:0
+Environment=ARENA_UNDER_SYSTEMD=1
+ExecStart=/bin/bash -lc 'PLACEHOLDER_WRAPPER'
+TimeoutStartSec=180
+
+[Install]
+WantedBy=graphical-session.target

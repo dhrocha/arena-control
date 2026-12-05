@@ -80,15 +80,22 @@ O fluxo do autostart é `start-arena-session.sh`:
 SKIP_BROWSER=1 ./scripts/debian/arena-update-and-start.sh
 ```
 
-Se reiniciar e **nada acontecer**, no Mint:
+Se reiniciar/logar e **nada acontecer**, no Mint (como o usuário da TV):
 
 ```bash
-./scripts/debian/install-mint-autostart.sh   # reinstala o .desktop
-/bin/bash scripts/debian/autostart-arena.sh # teste manual
+cd /opt/arena-control   # sua pasta
+git pull
+./scripts/debian/install-mint-autostart.sh    # reinstala .desktop + systemd --user
+./scripts/debian/diagnose-autostart.sh
+systemctl --user restart arena-session.service
 tail -50 ~/arena-autostart.log
 ```
 
-Confira também: **Menu → Preferências → Aplicativos de início** → “Arena Control” habilitado.
+O install agora registra **duas** formas de subida no login:
+1. `~/.config/autostart/arena-control-session.desktop`
+2. `systemctl --user` → `arena-session.service` (mais confiável no Cinnamon)
+
+Confira: **Menu → Preferências → Aplicativos de início** → “Arena Control” **ligado**.
 
 Recomendado na TV: login automático no Cinnamon, `sudo apt install -y chromium`, sem bloqueio de tela.
 
