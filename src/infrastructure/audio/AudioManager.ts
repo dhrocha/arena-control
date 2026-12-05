@@ -6,6 +6,8 @@ export class AudioManager {
   private muted = false;
   private current: HTMLAudioElement | null = null;
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
+  private playGeneration = 0;
+  private timeUpdateHandler: ((this: HTMLAudioElement, ev: Event) => void) | null = null;
 
   async preload(urls: string[]): Promise<void> {
     await Promise.all(
@@ -48,8 +50,8 @@ export class AudioManager {
 
   /**
    * Play effect audio. Pass null/undefined to stop.
-   * When maxDurationMs is set, audio is force-stopped at the effect duration
-   * so a longer file cannot outlive the on-screen art.
+   * When maxDurationMs is set, audio is force-stopped at that mark so a longer
+   * file cannot outlive the on-screen art (effect duration).
    */
   play(url: string | null | undefined, maxDurationMs?: number): void {
     if (!url || this.muted) {
@@ -57,28 +59,37 @@ export class AudioManager {
       return;
     }
     this.unlock();
-    this.clearStopTimer();
+    this.stop();
+
     try {
-      let audio = this.sounds.get(url);
-      if (!audio) {
-        audio = new Audio(url);
-        this.sounds.set(url, audio);
-      }
-      if (this.current) {
-        this.current.pause();
-        this.current.currentTime = 0;
-      }
-      const clone = audio.cloneNode(true) as HTMLAudioElement;
-      clone.volume = Math.max(0, Math.min(1, this.masterVolume * this.effectsVolume));
-      this.current = clone;
-      void clone.play().catch((err) => {
+      // Fresh element per play — avoids cloneNode quirks and leftover buffers.
+      const cached = this.sounds.get(url);
+      const audio = new Audio(cached?.src || url);
+      audio.preload = "auto";
+      audio.volume = Math.max(0, Math.min(1, this.masterVolume * this.effectsVolume));
+      this.current = audio;
+      const generation = ++this.playGeneration;
+
+      void audio.play().catch((err) => {
         console.warn("[AudioManager] play bloqueado:", err);
       });
 
       if (maxDurationMs != null && maxDurationMs > 0) {
+        const limitSec = maxDurationMs / 1000;
+        const onTimeUpdate = () => {
+          if (this.playGeneration !== generation || this.current !== audio) return;
+          if (audio.currentTime >= limitSec) {
+            this.stop();
+          }
+        };
+        this.timeUpdateHandler = onTimeUpdate;
+        audio.addEventListener("timeupdate", onTimeUpdate);
+
         this.stopTimer = setTimeout(() => {
           this.stopTimer = null;
-          if (this.current === clone) this.stop();
+          if (this.playGeneration === generation && this.current === audio) {
+            this.stop();
+          }
         }, maxDurationMs);
       }
     } catch (err) {
@@ -88,9 +99,20 @@ export class AudioManager {
 
   stop(): void {
     this.clearStopTimer();
-    if (this.current) {
-      this.current.pause();
-      this.current.currentTime = 0;
+    const audio = this.current;
+    if (audio && this.timeUpdateHandler) {
+      audio.removeEventListener("timeupdate", this.timeUpdateHandler);
+    }
+    this.timeUpdateHandler = null;
+    this.playGeneration += 1;
+    if (audio) {
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.volume = 0;
+      } catch {
+        // ignore teardown errors
+      }
       this.current = null;
     }
   }

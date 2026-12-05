@@ -662,6 +662,7 @@ export class MatchEngine {
       const mvpType: EffectType = match.sport === "VOLLEYBALL" ? "VOLLEY_MVP" : "MVP";
       const playerIdOrUndef = playerId ?? undefined;
 
+      // Durations come from Effects editor (triggerEffect → effect.duration).
       // Only the final MVP screen plays audio — tease/sponsor stay silent so the
       // music starts with the craque art and is cut when that effect duration ends.
       this.enqueueEffect("MVP_TEASE", {
@@ -674,7 +675,6 @@ export class MatchEngine {
         this.enqueueEffect("MVP_SPONSOR", {
           teamId,
           playerId: playerIdOrUndef,
-          duration: 5000,
           sound: null,
           metadata: effectMeta,
         });
@@ -682,7 +682,6 @@ export class MatchEngine {
       this.enqueueEffect(mvpType, {
         teamId,
         playerId: playerIdOrUndef,
-        duration: 10000,
         metadata: effectMeta,
       });
       // Fallback if VOLLEY_MVP missing

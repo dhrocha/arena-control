@@ -86,8 +86,14 @@ export function ArenaPage() {
     const key = `${lastEffect.type}-${lastEffect.startedAt}`;
     if (key === playedKey) return;
     setPlayedKey(key);
-    // Cap playback to effect duration so a longer file cannot outlive the art.
-    audioManager.play(lastEffect.sound, lastEffect.duration);
+    // Cap to remaining effect time so audio ends exactly with the art
+    // (even if the file is longer or the client joined mid-effect).
+    const remainingMs = Math.max(0, lastEffect.duration - (Date.now() - lastEffect.startedAt));
+    if (!lastEffect.sound || remainingMs <= 0) {
+      audioManager.stop();
+      return;
+    }
+    audioManager.play(lastEffect.sound, remainingMs);
   }, [lastEffect, ready, playedKey, state?.overlayVideo]);
 
   const match = state?.match ?? null;
