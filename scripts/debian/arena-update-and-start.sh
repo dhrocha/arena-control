@@ -47,7 +47,9 @@ install_mint_autostart() {
 open_arena_kiosk() {
   ensure_scripts_executable
   if [[ -x "$KIOSK_SCRIPT" ]]; then
-    PORT="$PORT" SKIP_BROWSER="${SKIP_BROWSER:-0}" "$KIOSK_SCRIPT" || true
+    # APP_DIR para o kiosk ler o mesmo .env / PORT do servidor
+    APP_DIR="$APP_DIR" PORT="$PORT" SKIP_BROWSER="${SKIP_BROWSER:-0}" \
+      "$KIOSK_SCRIPT" || true
   else
     echo "AVISO: $KIOSK_SCRIPT não encontrado/executável"
   fi
@@ -151,6 +153,8 @@ if systemctl list-unit-files "${SERVICE}.service" &>/dev/null \
   sudo systemctl --no-pager --full status "$SERVICE" | head -20 || true
   echo "OK — serviço systemd reiniciado. Migrações do banco aplicam na subida."
   install_mint_autostart
+  # Dá tempo do Node/tsx bindar a porta antes do kiosk começar a probe
+  sleep 2
   open_arena_kiosk
   exit 0
 fi
@@ -163,7 +167,8 @@ LOG_FILE="$LOG_DIR/arena-$(date +%Y%m%d).log"
 echo "→ Log: $LOG_FILE"
 nohup npm start >>"$LOG_FILE" 2>&1 &
 echo $! >"$PID_FILE"
-sleep 2
+# tsx/node pode demorar alguns segundos para escutar
+sleep 4
 if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   echo "OK — servidor rodando PID $(cat "$PID_FILE") na porta $PORT"
   echo "    Arena TV: http://$(hostname -I 2>/dev/null | awk '{print $1}'):${PORT}/arena"

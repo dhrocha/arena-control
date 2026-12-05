@@ -8,18 +8,35 @@
 #   PORT=3000 ./scripts/debian/open-arena-kiosk.sh
 #
 # Variáveis:
-#   PORT              porta HTTP (padrão: 3000)
+#   PORT              porta HTTP (padrão: .env ou 3000)
 #   ARENA_URL         URL completa (padrão: http://127.0.0.1:$PORT/arena?kiosk=1)
-#   MAX_WAIT_SECONDS  espera pelo /api/health (padrão: 120)
+#   MAX_WAIT_SECONDS  espera pelo servidor (padrão: 90)
 #   SKIP_BROWSER=1    não abre o navegador
 #   GUI_USER          força o usuário da sessão gráfica
 #   DISPLAY           força o display (padrão: auto :0)
+#   APP_DIR           raiz do projeto (para carregar .env)
 
-set -euo pipefail
+set -uo pipefail
+# Nota: sem `set -e` no wait — falha de curl/probe não pode matar o script.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_DIR="${APP_DIR:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
+
+# Carrega PORT (e afins) do .env do servidor, se existir
+if [[ -f "$APP_DIR/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$APP_DIR/.env"
+  set +a
+fi
 
 PORT="${PORT:-3000}"
+# Garante número válido
+if ! [[ "$PORT" =~ ^[0-9]+$ ]]; then
+  PORT=3000
+fi
 ARENA_URL="${ARENA_URL:-http://127.0.0.1:${PORT}/arena?kiosk=1}"
-MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-120}"
+MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-90}"
 
 if [[ "${SKIP_BROWSER:-0}" == "1" ]]; then
   echo "→ SKIP_BROWSER=1 — não abrindo navegador"
@@ -33,16 +50,60 @@ health_url() {
   echo "${base}/api/health"
 }
 
+# Probe sem depender só do curl (Mint minimal pode não ter, ou health atrasar).
+server_is_up() {
+  local url="$1"
+  local port="$2"
+
+  if command -v curl >/dev/null 2>&1; then
+    if curl -fsS --connect-timeout 1 --max-time 2 "$url" >/dev/null 2>&1; then
+      return 0
+    fi
+    # Às vezes o processo já escuta mas /api/health ainda não — tenta a home
+    local root="${url%/api/health}"
+    if curl -fsS --connect-timeout 1 --max-time 2 "$root/" -o /dev/null 2>&1; then
+      return 0
+    fi
+  fi
+
+  if command -v wget >/dev/null 2>&1; then
+    if wget -q -T 2 -O /dev/null "$url" 2>/dev/null; then
+      return 0
+    fi
+  fi
+
+  # Fallback TCP puro (bash)
+  if (echo >/dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1; then
+    return 0
+  fi
+  if (echo >/dev/tcp/localhost/"$port") >/dev/null 2>&1; then
+    return 0
+  fi
+
+  return 1
+}
+
 HEALTH_URL="$(health_url)"
-echo "→ Aguardando servidor (${HEALTH_URL})…"
-deadline=$((SECONDS + MAX_WAIT_SECONDS))
-until curl -fsS --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; do
-  if (( SECONDS >= deadline )); then
-    echo "AVISO: /api/health não respondeu a tempo. Abrindo mesmo assim."
+echo "→ Aguardando servidor em ${HEALTH_URL} (porta ${PORT}, máx. ${MAX_WAIT_SECONDS}s)…"
+
+waited=0
+until server_is_up "$HEALTH_URL" "$PORT"; do
+  if (( waited >= MAX_WAIT_SECONDS )); then
+    echo
+    echo "AVISO: servidor não respondeu em ${MAX_WAIT_SECONDS}s — abrindo kiosk mesmo assim."
     break
   fi
+  # progresso a cada 3s para não parecer travado
+  if (( waited % 3 == 0 )); then
+    printf "   … ainda aguardando (%ss)\n" "$waited"
+  fi
   sleep 1
+  waited=$((waited + 1))
 done
+
+if (( waited < MAX_WAIT_SECONDS )); then
+  echo "→ Servidor OK após ${waited}s"
+fi
 
 # ── Sessão gráfica (Linux Mint / Cinnamon costuma ser :0) ─────────────
 detect_display() {
@@ -72,7 +133,6 @@ detect_gui_user() {
   fi
   local u disp
   disp="${1:-:0}"
-  # Dono do socket X11
   if [[ -S "/tmp/.X11-unix/X${disp#:}" ]]; then
     u="$(stat -c '%U' "/tmp/.X11-unix/X${disp#:}" 2>/dev/null || true)"
     if [[ -n "${u:-}" && "$u" != "root" ]]; then
@@ -80,13 +140,11 @@ detect_gui_user() {
       return 0
     fi
   fi
-  # who / w
   u="$(who 2>/dev/null | awk -v d="(${disp})" '$0 ~ d {print $1; exit}')"
   if [[ -n "${u:-}" ]]; then
     echo "$u"
     return 0
   fi
-  # loginctl seat0
   if command -v loginctl >/dev/null 2>&1; then
     local sid
     sid="$(loginctl list-sessions --no-legend 2>/dev/null | awk '/seat0/ {print $1; exit}')"
@@ -98,7 +156,6 @@ detect_gui_user() {
       fi
     fi
   fi
-  # fallback: usuário que chamou sudo
   if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
     echo "$SUDO_USER"
     return 0
@@ -164,8 +221,9 @@ find_browser_for_user() {
 }
 
 if ! BROWSER="$(find_browser_for_user)"; then
-  echo "AVISO: nenhum navegador encontrado (instale chromium-browser no Mint)."
-  echo "       sudo apt install -y chromium-browser"
+  echo "AVISO: nenhum navegador encontrado (instale chromium no Mint)."
+  echo "       sudo apt install -y chromium"
+  echo "       # ou: sudo apt install -y chromium-browser"
   exit 0
 fi
 
@@ -174,7 +232,6 @@ if [[ "$BROWSER" == *firefox* ]]; then
   IS_FIREFOX=1
 fi
 
-# Fecha instâncias anteriores deste perfil kiosk
 pkill -f "user-data-dir=${USER_DATA_DIR}" 2>/dev/null || true
 pkill -f "arena-control-kiosk" 2>/dev/null || true
 sleep 0.4
