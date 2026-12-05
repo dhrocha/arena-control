@@ -70,17 +70,27 @@ O fluxo do autostart é `start-arena-session.sh`:
 # start completo (git/build + servidor + kiosk agora)
 ./scripts/debian/arena-update-and-start.sh
 
-# sessão TV: sobe servidor se preciso + kiosk (mesmo do autostart)
+# sessão TV: sobe servidor se preciso + kiosk
 ./scripts/debian/start-arena-session.sh
 
-# reinstala autostart no login + atalho na Área de Trabalho
+# (re)instala autostart no login + atalho na Área de Trabalho — rode DEPOIS do pull
 ./scripts/debian/install-mint-autostart.sh
 
 # start sem abrir navegador
 SKIP_BROWSER=1 ./scripts/debian/arena-update-and-start.sh
 ```
 
-Recomendado na TV: login automático no Cinnamon, `sudo apt install -y chromium`, sem bloqueio de tela. Lançador da mesa com **Terminal=false**.
+Se reiniciar e **nada acontecer**, no Mint:
+
+```bash
+./scripts/debian/install-mint-autostart.sh   # reinstala o .desktop
+/bin/bash scripts/debian/autostart-arena.sh # teste manual
+tail -50 ~/arena-autostart.log
+```
+
+Confira também: **Menu → Preferências → Aplicativos de início** → “Arena Control” habilitado.
+
+Recomendado na TV: login automático no Cinnamon, `sudo apt install -y chromium`, sem bloqueio de tela.
 
 ---
 

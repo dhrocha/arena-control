@@ -8,3 +8,4 @@ data/
 .env.local
 *.log
 package-lock.json
+scripts/debian/.arena-autostart.env

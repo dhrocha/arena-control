@@ -41,7 +41,8 @@ fi
 
 ensure_scripts_executable() {
   chmod +x "$KIOSK_SCRIPT" "$AUTOSTART_SCRIPT" "$RUN_SERVER_SCRIPT" \
-    "$SESSION_SCRIPT" "${SCRIPT_DIR}/ensure-node24.sh" 2>/dev/null || true
+    "$SESSION_SCRIPT" "${SCRIPT_DIR}/ensure-node24.sh" \
+    "${SCRIPT_DIR}/autostart-arena.sh" 2>/dev/null || true
 }
 
 install_mint_autostart() {
