@@ -729,7 +729,9 @@ export class MatchEngine {
       sponsorName: master?.name ?? null,
     };
 
-    // Server-timed phases: Arena/Dia → Apresentado por → Master → Times (hold until music ends)
+    // Server-timed phases: Arena/Dia → Apresentado por → Master → Times (hold until music ends).
+    // Music starts on "opening" and must span ALL phases — arena uses metadata.musicDurationMs
+    // so the file is not capped to the short opening duration.
     const introEffect = this.db.getEffectByType("TEAM_INTRO");
     const musicMs = Math.max(introEffect?.duration ?? 38_000, 13_000);
     const openingMs = 5000;
@@ -739,24 +741,24 @@ export class MatchEngine {
 
     this.enqueueEffect("TEAM_INTRO", {
       duration: openingMs,
-      metadata: { ...baseMeta, phase: "opening" },
+      metadata: { ...baseMeta, phase: "opening", musicDurationMs: musicMs },
     });
     if (master) {
       this.enqueueEffect("TEAM_INTRO", {
         duration: presentedMs,
         sound: null,
-        metadata: { ...baseMeta, phase: "presented" },
+        metadata: { ...baseMeta, phase: "presented", musicDurationMs: musicMs },
       });
       this.enqueueEffect("TEAM_INTRO", {
         duration: masterMs,
         sound: null,
-        metadata: { ...baseMeta, phase: "master" },
+        metadata: { ...baseMeta, phase: "master", musicDurationMs: musicMs },
       });
     }
     this.enqueueEffect("TEAM_INTRO", {
       duration: teamsMs,
       sound: null,
-      metadata: { ...baseMeta, phase: "teams" },
+      metadata: { ...baseMeta, phase: "teams", musicDurationMs: musicMs },
     });
     this.playNextQueuedEffect();
   }

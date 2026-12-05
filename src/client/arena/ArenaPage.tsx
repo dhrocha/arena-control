@@ -103,19 +103,30 @@ export function ArenaPage() {
 
     const durationMs = Number(lastEffect.duration);
     const startedAt = Number(lastEffect.startedAt);
-    const endsAt = startedAt + durationMs;
-    const remainingMs = Math.max(0, endsAt - Date.now());
+    // TEAM_INTRO: music spans opening → teams; cap to full track window, not one phase.
+    const musicDurationMs = Number(lastEffect.metadata?.musicDurationMs);
+    const spanningMusic = Number.isFinite(musicDurationMs) && musicDurationMs > 0;
+    const audioCapMs = spanningMusic ? musicDurationMs : durationMs;
+    const audioEndsAt = startedAt + audioCapMs;
+    const remainingMs = Math.max(0, audioEndsAt - Date.now());
     const key = `${lastEffect.type}-${startedAt}`;
 
-    // Always arm a hard stop at effect end — even if this key already played
-    // (covers HMR / missed EFFECT_CANCEL while art already left).
-    const hardStop = window.setTimeout(() => {
-      audioManager.stop();
-    }, remainingMs + 30);
+    // Hard-stop only when this effect owns the audio start (has sound).
+    // Multi-phase intros keep music across sound:null phases — don't stop on phase end.
+    let hardStop: ReturnType<typeof window.setTimeout> | undefined;
+    if (lastEffect.sound && Number.isFinite(audioCapMs) && remainingMs > 0) {
+      hardStop = window.setTimeout(() => {
+        audioManager.stop();
+      }, remainingMs + 30);
+    }
 
     if (key !== playedKeyRef.current) {
       playedKeyRef.current = key;
-      if (!lastEffect.sound || !Number.isFinite(durationMs) || remainingMs <= 0) {
+      if (!lastEffect.sound) {
+        // Keep current playback (e.g. TEAM_INTRO presented/master/teams after opening).
+        return;
+      }
+      if (!Number.isFinite(audioCapMs) || remainingMs <= 0) {
         audioManager.stop();
       } else {
         audioManager.play(lastEffect.sound, remainingMs);
@@ -123,7 +134,7 @@ export function ArenaPage() {
     }
 
     return () => {
-      window.clearTimeout(hardStop);
+      if (hardStop != null) window.clearTimeout(hardStop);
     };
   }, [lastEffect, ready, state?.overlayVideo]);
 
