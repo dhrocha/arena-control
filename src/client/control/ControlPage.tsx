@@ -11,6 +11,7 @@ import {
   type CreateMatchPayload,
 } from "../../sports/ui";
 import { countPlayerStat, playerStatLabel } from "../../sports/playerMatchStats";
+import { PromoVideoPicker } from "../../components/sponsors/PromoVideoPicker";
 import "./control.css";
 
 type Screen =
@@ -50,6 +51,7 @@ export function ControlPage() {
   const [mvpTeamId, setMvpTeamId] = useState<string | null>(null);
   const [editingTeam, setEditingTeam] = useState<Team | null>(null);
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+  const [promoOpen, setPromoOpen] = useState(false);
 
   const { connected, authenticated, state, error, send, setError, refreshState } = useArenaSocket({
     role: "controller",
@@ -729,6 +731,12 @@ export function ControlPage() {
                       run: () => safeSend({ type: "SHOW_SPONSORS" }),
                     },
                     {
+                      key: "promo",
+                      label: "VÍDEO",
+                      disabled: false,
+                      run: () => setPromoOpen(true),
+                    },
+                    {
                       key: "clear",
                       label: "LIMPAR",
                       disabled: false,
@@ -754,6 +762,9 @@ export function ControlPage() {
                 <button type="button" onClick={() => safeSend({ type: "SHOW_SPONSORS" })}>
                   PATROCÍNIOS
                 </button>
+                <button type="button" onClick={() => setPromoOpen(true)}>
+                  VÍDEO
+                </button>
                 <button type="button" onClick={() => safeSend({ type: "CANCEL_EFFECT" })}>
                   LIMPAR
                 </button>
@@ -763,12 +774,30 @@ export function ControlPage() {
         </div>
       )}
 
+      <PromoVideoPicker
+        open={promoOpen}
+        videos={state?.promoVideos ?? []}
+        playingId={state?.overlayVideo?.id ?? null}
+        onClose={() => setPromoOpen(false)}
+        onPlay={(id) => {
+          safeSend({ type: "PLAY_PROMO_VIDEO", payload: { id } });
+          setPromoOpen(false);
+        }}
+        onStop={() => {
+          safeSend({ type: "STOP_PROMO_VIDEO" });
+          setPromoOpen(false);
+        }}
+      />
+
       {!match && (
         <section className="ctrl-effects" style={{ marginTop: "1rem" }}>
           <h2>TELA</h2>
           <div className="ctrl-effects-grid">
             <button type="button" onClick={() => safeSend({ type: "SHOW_SPONSORS" })}>
               PATROCÍNIOS
+            </button>
+            <button type="button" onClick={() => setPromoOpen(true)}>
+              VÍDEO
             </button>
             <button type="button" onClick={() => safeSend({ type: "CANCEL_EFFECT" })}>
               LIMPAR

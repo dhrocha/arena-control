@@ -10,6 +10,7 @@ import type {
   MatchStatus,
   NetworkInfo,
   Settings,
+  OverlayVideoState,
   Sponsor,
   SponsorCarouselMode,
   SponsorDisplayState,
@@ -36,6 +37,9 @@ import type { ArenaDatabase } from "../db/database.ts";
 import { buildNetworkInfo } from "../network/ips.ts";
 import { eventBus } from "./EventBus.ts";
 import { PeladaEngine } from "./PeladaEngine.ts";
+
+/** Safety timeout when carousel item is a video (Arena reports real end). */
+const VIDEO_FALLBACK_MS = 5 * 60_000;
 
 type VolleyballUndoSnapshot = {
   sportState: VolleyballMatchState;
@@ -65,6 +69,9 @@ export class MatchEngine {
   private arenaView: ArenaView = "idle";
   private sponsorDisplay: SponsorDisplayState | null = null;
   private sponsorTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Remaining ms on current carousel item when paused by promo overlay. */
+  private pausedCarouselRemainingMs: number | null = null;
+  private overlayVideo: OverlayVideoState | null = null;
   private timeoutSponsorId: string | null = null;
   private volleyballUndoStack: VolleyballUndoSnapshot[] = [];
   private lastVolleyballPointEventId: string | null = null;
@@ -115,6 +122,8 @@ export class MatchEngine {
       sponsorDisplay: this.sponsorDisplay,
       timeoutSponsorId: this.timeoutSponsorId,
       peladaSession: this.pelada.getSession(),
+      promoVideos: this.db.listPromoVideos(),
+      overlayVideo: this.overlayVideo,
     };
   }
 
@@ -732,6 +741,11 @@ export class MatchEngine {
   clearScreen(): void {
     this.clearEffect(false);
     this.clearEffectQueue();
+    if (this.overlayVideo) {
+      // LIMPAR during promo: end overlay and resume paused carousel timing
+      this.stopPromoVideo(true);
+      return;
+    }
     this.arenaView = "idle";
     this.ensureIdleSponsorCarousel();
     eventBus.emit("STATE_CHANGED", null);
@@ -741,6 +755,88 @@ export class MatchEngine {
     this.clearEffect(false);
     this.clearEffectQueue();
     this.startSponsorCarousel("manual");
+  }
+
+  /** Arena reports carousel / pelada sponsor video finished. */
+  onSponsorVideoEnded(sponsorId: string): void {
+    if (this.overlayVideo) return;
+    if (this.sponsorDisplay) {
+      const currentId = this.sponsorDisplay.playlist[this.sponsorDisplay.index];
+      if (currentId === sponsorId && this.sponsorDisplay.waitForVideo) {
+        this.advanceSponsorCarousel();
+        return;
+      }
+    }
+    this.pelada.onSponsorMediaEnded(sponsorId);
+  }
+
+  playPromoVideo(id: string): void {
+    const video = this.db.getPromoVideo(id);
+    if (!video || !video.enabled || !video.mediaUrl) {
+      throw new Error("Vídeo avulso não encontrado ou desativado");
+    }
+    if (this.overlayVideo?.id === id) return;
+
+    this.pauseCarouselForOverlay();
+    this.clearEffect(false);
+    this.overlayVideo = {
+      id: video.id,
+      name: video.name,
+      mediaUrl: video.mediaUrl,
+      startedAt: Date.now(),
+    };
+    eventBus.emit("STATE_CHANGED", null);
+  }
+
+  stopPromoVideo(resumeCarousel = true): void {
+    if (!this.overlayVideo) return;
+    this.overlayVideo = null;
+    if (resumeCarousel) {
+      this.resumeCarouselAfterOverlay();
+    } else {
+      this.pausedCarouselRemainingMs = null;
+    }
+    eventBus.emit("STATE_CHANGED", null);
+  }
+
+  private pauseCarouselForOverlay(): void {
+    if (!this.sponsorDisplay) {
+      this.pausedCarouselRemainingMs = null;
+      return;
+    }
+    const elapsed = Date.now() - this.sponsorDisplay.itemStartedAt;
+    this.pausedCarouselRemainingMs = Math.max(
+      500,
+      this.sponsorDisplay.itemDurationMs - elapsed
+    );
+    this.clearSponsorTimer();
+  }
+
+  private resumeCarouselAfterOverlay(): void {
+    if (!this.sponsorDisplay) {
+      this.pausedCarouselRemainingMs = null;
+      this.ensureIdleSponsorCarousel();
+      return;
+    }
+    const remaining = this.pausedCarouselRemainingMs;
+    this.pausedCarouselRemainingMs = null;
+    if (this.sponsorDisplay.waitForVideo) {
+      // Video was interrupted — restart the same clip with full fallback window
+      this.sponsorDisplay = {
+        ...this.sponsorDisplay,
+        itemStartedAt: Date.now(),
+        itemDurationMs: VIDEO_FALLBACK_MS,
+      };
+      this.scheduleSponsorAdvance();
+      return;
+    }
+    const ms = remaining ?? this.sponsorDisplay.itemDurationMs;
+    this.sponsorDisplay = {
+      ...this.sponsorDisplay,
+      itemStartedAt: Date.now(),
+      itemDurationMs: ms,
+    };
+    this.scheduleSponsorAdvance();
   }
 
   triggerEffect(
@@ -857,8 +953,11 @@ export class MatchEngine {
             : "scoreboard";
 
     const playlist = buildPriorityPlaylist(candidates);
-    const itemDurationMs = this.durationForCarouselItem(mode, candidates, playlist[0]);
+    const firstId = playlist[0];
+    const waitForVideo = this.sponsorHasVideo(firstId);
+    const itemDurationMs = this.durationForCarouselItem(mode, candidates, firstId);
     this.clearSponsorTimer();
+    this.pausedCarouselRemainingMs = null;
     this.sponsorDisplay = {
       mode,
       playlist,
@@ -868,28 +967,36 @@ export class MatchEngine {
       returnView,
       // Idle and halftime keep rotating until match/view changes
       loop: mode === "idle" || mode === "halftime",
+      waitForVideo,
     };
     this.arenaView = "sponsor_carousel";
-    this.scheduleSponsorAdvance();
+    if (!this.overlayVideo) this.scheduleSponsorAdvance();
     eventBus.emit("STATE_CHANGED", null);
   }
 
   /**
-   * Idle/manual: per-tier configured seconds.
-   * Halftime (during match): shared duration for all tiers.
+   * Idle/manual: per-tier configured seconds (images).
+   * Video items: long safety fallback — Arena advances via SPONSOR_VIDEO_ENDED.
+   * Halftime (during match): shared duration for all image tiers.
    */
   private durationForCarouselItem(
     mode: SponsorCarouselMode,
     candidates: Sponsor[],
     sponsorId: string | undefined
   ): number {
+    const sponsor = candidates.find((s) => s.id === sponsorId) ?? (sponsorId ? this.db.getSponsor(sponsorId) : null);
+    if (sponsor?.videoUrl) return VIDEO_FALLBACK_MS;
     const settings = this.db.getSettings();
     if (mode === "halftime") {
       return Math.max(3, settings.halftimeSponsorSeconds || 30) * 1000;
     }
-    const sponsor = candidates.find((s) => s.id === sponsorId);
     const tier = sponsor?.tier ?? "amigo";
     return secondsForSponsorTier(settings.sponsorTierSeconds, tier) * 1000;
+  }
+
+  private sponsorHasVideo(sponsorId: string | undefined): boolean {
+    if (!sponsorId) return false;
+    return Boolean(this.db.getSponsor(sponsorId)?.videoUrl);
   }
 
   /** Sponsors eligible for a carousel mode (masters weighted later via playlist). */
@@ -968,14 +1075,16 @@ export class MatchEngine {
           return;
         }
         const playlist = buildPriorityPlaylist(candidates);
+        const firstId = playlist[0];
         this.sponsorDisplay = {
           ...display,
           playlist,
           index: 0,
           itemStartedAt: Date.now(),
-          itemDurationMs: this.durationForCarouselItem(display.mode, candidates, playlist[0]),
+          itemDurationMs: this.durationForCarouselItem(display.mode, candidates, firstId),
+          waitForVideo: this.sponsorHasVideo(firstId),
         };
-        this.scheduleSponsorAdvance();
+        if (!this.overlayVideo) this.scheduleSponsorAdvance();
         eventBus.emit("STATE_CHANGED", null);
         return;
       }
@@ -992,17 +1101,15 @@ export class MatchEngine {
     }
 
     const candidates = this.candidatesForCarousel(display.mode);
+    const nextId = display.playlist[nextIndex];
     this.sponsorDisplay = {
       ...display,
       index: nextIndex,
       itemStartedAt: Date.now(),
-      itemDurationMs: this.durationForCarouselItem(
-        display.mode,
-        candidates,
-        display.playlist[nextIndex]
-      ),
+      itemDurationMs: this.durationForCarouselItem(display.mode, candidates, nextId),
+      waitForVideo: this.sponsorHasVideo(nextId),
     };
-    this.scheduleSponsorAdvance();
+    if (!this.overlayVideo) this.scheduleSponsorAdvance();
     eventBus.emit("STATE_CHANGED", null);
   }
 

@@ -3,26 +3,65 @@ import type { Sponsor } from "@shared/types/index";
 interface Props {
   sponsor: Sponsor | null | undefined;
   className?: string;
+  /** image = “apresentado por”; video = carousel when videoUrl exists. */
+  prefer?: "image" | "video";
+  /** When true (carousel video), play once and notify on end. */
+  playOnce?: boolean;
+  onVideoEnded?: () => void;
 }
 
-/** Renders sponsor image or muted looping video for arena TV. */
-export function SponsorMedia({ sponsor, className }: Props) {
-  if (!sponsor?.mediaUrl) {
-    return <div className={`sponsor-media empty ${className ?? ""}`}>{sponsor?.name ?? ""}</div>;
-  }
+/** Renders sponsor still image or optional muted video for arena TV. */
+export function SponsorMedia({
+  sponsor,
+  className,
+  prefer = "image",
+  playOnce = false,
+  onVideoEnded,
+}: Props) {
+  const useVideo = prefer === "video" && Boolean(sponsor?.videoUrl);
+  const videoSrc = useVideo ? sponsor!.videoUrl! : null;
+  const imageSrc = sponsor?.mediaUrl ?? null;
 
-  if (sponsor.mediaType === "video") {
+  if (useVideo && videoSrc) {
     return (
       <video
+        key={videoSrc}
         className={`sponsor-media ${className ?? ""}`}
-        src={sponsor.mediaUrl}
+        src={videoSrc}
         autoPlay
         muted
-        loop
+        loop={!playOnce}
         playsInline
+        onEnded={() => {
+          if (playOnce) onVideoEnded?.();
+        }}
       />
     );
   }
 
-  return <img className={`sponsor-media ${className ?? ""}`} src={sponsor.mediaUrl} alt={sponsor.name} />;
+  if (imageSrc) {
+    return (
+      <img className={`sponsor-media ${className ?? ""}`} src={imageSrc} alt={sponsor?.name ?? ""} />
+    );
+  }
+
+  // Fallback: legacy/no still — show video if any, else empty
+  if (sponsor?.videoUrl) {
+    return (
+      <video
+        key={sponsor.videoUrl}
+        className={`sponsor-media ${className ?? ""}`}
+        src={sponsor.videoUrl}
+        autoPlay
+        muted
+        loop={!playOnce}
+        playsInline
+        onEnded={() => {
+          if (playOnce) onVideoEnded?.();
+        }}
+      />
+    );
+  }
+
+  return <div className={`sponsor-media empty ${className ?? ""}`}>{sponsor?.name ?? ""}</div>;
 }

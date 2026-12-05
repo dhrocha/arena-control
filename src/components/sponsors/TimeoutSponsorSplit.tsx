@@ -35,7 +35,7 @@ export function TimeoutSponsorSplit({
       <div className="sponsor-timeout-sponsor">
         <div className="sponsor-presented-by">APRESENTADO POR</div>
         <div className="sponsor-timeout-media">
-          {sponsor ? <SponsorMedia sponsor={sponsor} /> : <div className="sponsor-media empty">—</div>}
+          {sponsor ? <SponsorMedia sponsor={sponsor} prefer="image" /> : <div className="sponsor-media empty">—</div>}
         </div>
         {sponsor?.name && <div className="sponsor-timeout-name">{sponsor.name}</div>}
       </div>

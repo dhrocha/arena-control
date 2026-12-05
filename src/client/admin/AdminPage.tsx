@@ -17,6 +17,7 @@ import {
 import { describeEvent, formatEventTime } from "../../sports/eventLabels";
 import { countPlayerStat, playerStatLabel } from "../../sports/playerMatchStats";
 import { AdminPeladas } from "./AdminPeladas";
+import { PromoVideoPicker } from "../../components/sponsors/PromoVideoPicker";
 import "./admin.css";
 
 export function AdminPage() {
@@ -35,6 +36,7 @@ export function AdminPage() {
   const [goalTeamId, setGoalTeamId] = useState<string | null>(null);
   const [mvpOpen, setMvpOpen] = useState(false);
   const [mvpTeamId, setMvpTeamId] = useState<string | null>(null);
+  const [promoOpen, setPromoOpen] = useState(false);
   const [tab, setTab] = useState<"command" | "peladas" | "teams" | "history">("command");
   const [history, setHistory] = useState<Array<{ match: typeof match; events: unknown[] }>>([]);
   const [flash, setFlash] = useState<string | null>(null);
@@ -446,6 +448,12 @@ export function AdminPage() {
                         onClick: () => safeSend({ type: "SHOW_SPONSORS" }),
                       },
                       {
+                        key: "promo",
+                        label: "VÍDEO",
+                        disabled: false,
+                        onClick: () => setPromoOpen(true),
+                      },
+                      {
                         key: "clear",
                         label: "LIMPAR",
                         disabled: false,
@@ -615,6 +623,21 @@ export function AdminPage() {
           }}
         />
       )}
+
+      <PromoVideoPicker
+        open={promoOpen}
+        videos={state?.promoVideos ?? []}
+        playingId={state?.overlayVideo?.id ?? null}
+        onClose={() => setPromoOpen(false)}
+        onPlay={(id) => {
+          safeSend({ type: "PLAY_PROMO_VIDEO", payload: { id } });
+          setPromoOpen(false);
+        }}
+        onStop={() => {
+          safeSend({ type: "STOP_PROMO_VIDEO" });
+          setPromoOpen(false);
+        }}
+      />
     </div>
   );
 }

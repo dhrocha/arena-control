@@ -82,6 +82,28 @@
   white-space: nowrap;
 }
 
+.sponsor-h-strip.dense {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sponsor-h-strip.dense strong {
+  font-size: 1.15em;
+}
+
+@media (min-width: 1280px) {
+  .sponsor-h-strip {
+    padding: 1.35rem 2rem;
+    gap: 1.5rem;
+    font-size: clamp(1.2rem, 2.4vw, 2.4rem);
+  }
+
+  .sponsor-h-layout.mode-idle .sponsor-h-stage {
+    min-height: 72vh;
+  }
+}
+
 .sponsor-timeout-split {
   position: absolute;
   inset: 0;

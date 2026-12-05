@@ -568,7 +568,7 @@ function TeamIntroEffect({
           {sponsor?.name ? <span>{sponsor.name}</span> : null}
         </div>
         <div className="fx-mvp-sponsor-stage">
-          <SponsorMedia sponsor={sponsor} />
+          <SponsorMedia sponsor={sponsor} prefer="image" />
         </div>
       </div>
     );
@@ -725,7 +725,7 @@ function MvpSponsorEffect({
         {name ? <span>{name}</span> : null}
       </div>
       <div className="fx-mvp-sponsor-stage">
-        <SponsorMedia sponsor={sponsor} />
+        <SponsorMedia sponsor={sponsor} prefer="image" />
       </div>
     </div>
   );

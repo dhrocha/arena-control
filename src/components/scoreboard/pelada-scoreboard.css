@@ -140,3 +140,40 @@
   font-family: var(--font-display, sans-serif);
   font-size: 1.15em;
 }
+
+/* TV / large arena screens (~45"+) */
+@media (min-width: 1280px) {
+  .pelada-sb-swatch {
+    width: clamp(5rem, 9vw, 10rem);
+    height: clamp(5rem, 9vw, 10rem);
+    border-width: 5px;
+  }
+
+  .pelada-sb-label {
+    font-size: clamp(1.2rem, 2.2vw, 2.2rem);
+  }
+
+  .pelada-sb-score {
+    font-size: clamp(7rem, 18vw, 16rem);
+  }
+
+  .pelada-sb-game-clock {
+    font-size: clamp(3.5rem, 9vw, 8rem);
+  }
+
+  .pelada-sb-meta {
+    font-size: clamp(1.2rem, 2.2vw, 2.2rem);
+  }
+
+  .pelada-sb-ad-strip {
+    padding: 1.35rem 2rem;
+    gap: 2rem;
+    font-size: clamp(1.4rem, 2.8vw, 2.8rem);
+  }
+
+  .pelada-ad-strip {
+    padding: 1.35rem 2rem;
+    gap: 1.5rem;
+    font-size: clamp(1.3rem, 2.6vw, 2.6rem);
+  }
+}

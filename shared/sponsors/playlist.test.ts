@@ -14,6 +14,7 @@ function sponsor(partial: Partial<Sponsor> & Pick<Sponsor, "id" | "tier">): Spon
     name: partial.id,
     mediaUrl: "/x.png",
     mediaType: "image",
+    videoUrl: null,
     slots: ["halftime", "idle"],
     enabled: true,
     createdAt: 1,

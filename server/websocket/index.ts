@@ -159,6 +159,15 @@ function handleCommand(
   }
 
   if (client.role === "arena") {
+    // Arena may only report media completion (carousel / promo overlay timing).
+    if (cmd.type === "SPONSOR_VIDEO_ENDED") {
+      engine.onSponsorVideoEnded(cmd.payload.sponsorId);
+      return;
+    }
+    if (cmd.type === "PROMO_VIDEO_ENDED") {
+      engine.stopPromoVideo(true);
+      return;
+    }
     send(ws, {
       type: "ERROR",
       payload: { code: "FORBIDDEN", message: "Arena é somente leitura" },
@@ -293,6 +302,16 @@ function handleCommand(
       case "SHOW_COUNTDOWN":
         engine.showCountdown();
         break;
+      case "SPONSOR_VIDEO_ENDED":
+        engine.onSponsorVideoEnded(cmd.payload.sponsorId);
+        break;
+      case "PLAY_PROMO_VIDEO":
+        engine.playPromoVideo(cmd.payload.id);
+        break;
+      case "STOP_PROMO_VIDEO":
+      case "PROMO_VIDEO_ENDED":
+        engine.stopPromoVideo(true);
+        break;
       case "REGISTER_POINT":
         engine.registerPoint(cmd.payload);
         break;
@@ -376,6 +395,8 @@ function isMatchCommand(type: string): boolean {
     "SHOW_SPONSORS",
     "SHOW_TEAM_INTRO",
     "SHOW_COUNTDOWN",
+    "PLAY_PROMO_VIDEO",
+    "STOP_PROMO_VIDEO",
     "REGISTER_POINT",
     "UNDO_LAST_POINT",
     "ASSIGN_LAST_POINT_PLAYER",

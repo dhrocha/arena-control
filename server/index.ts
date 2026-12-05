@@ -81,14 +81,23 @@ async function main(): Promise<void> {
     console.log("");
   });
 
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     console.log("\nEncerrando Arena Control...");
-    server.close();
-    db.close();
-    process.exit(0);
+    try {
+      db.close();
+    } catch {
+      // ignore
+    }
+    server.close(() => process.exit(0));
+    // Force exit if sockets linger (tsx watch reload)
+    setTimeout(() => process.exit(0), 500).unref();
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+  process.on("SIGHUP", shutdown);
 }
 
 main().catch((err) => {

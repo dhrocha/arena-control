@@ -136,13 +136,34 @@ export type SponsorMediaType = "image" | "video";
 export interface Sponsor {
   id: string;
   name: string;
+  /** Still image — used for “apresentado por” / MVP / timeout / intro. */
   mediaUrl: string | null;
   mediaType: SponsorMediaType;
+  /** Optional carousel video; duration follows the clip, not tier seconds. */
+  videoUrl: string | null;
   tier: SponsorTier;
   slots: SponsorSlot[];
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Manual fullscreen promo clip (not part of sponsor carousel). */
+export interface PromoVideo {
+  id: string;
+  name: string;
+  mediaUrl: string;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Fullscreen overlay while a promo video is playing. */
+export interface OverlayVideoState {
+  id: string;
+  name: string;
+  mediaUrl: string;
+  startedAt: number;
 }
 
 export type SponsorCarouselMode = "idle" | "halftime" | "manual";
@@ -156,6 +177,8 @@ export interface SponsorDisplayState {
   returnView: "scoreboard" | "idle";
   /** When true, playlist loops forever (idle). */
   loop: boolean;
+  /** Current item has videoUrl — Arena plays once and reports SPONSOR_VIDEO_ENDED. */
+  waitForVideo: boolean;
 }
 
 export interface Team {
@@ -314,6 +337,10 @@ export interface AppState {
   timeoutSponsorId: string | null;
   /** Live pelada session, or null when none. */
   peladaSession: PeladaSession | null;
+  /** Manual fullscreen promo videos (CRUD list). */
+  promoVideos: PromoVideo[];
+  /** Active fullscreen promo overlay, or null. */
+  overlayVideo: OverlayVideoState | null;
 }
 
 export interface EffectPayload {

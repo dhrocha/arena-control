@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import type { Sponsor, SponsorSlot, SponsorTier } from "@shared/types/index";
+import type { PromoVideo, Sponsor, SponsorSlot, SponsorTier } from "@shared/types/index";
 import {
   ALL_SPONSOR_SLOTS,
   SPONSOR_TIER_LABELS,
@@ -29,14 +29,28 @@ const emptyForm = {
 
 export function SponsorsPage() {
   const [sponsors, setSponsors] = useState<Sponsor[]>([]);
+  const [promoVideos, setPromoVideos] = useState<PromoVideo[]>([]);
+  const [promoName, setPromoName] = useState("");
   const [form, setForm] = useState(emptyForm);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
-    const list = (await fetch("/api/sponsors").then((r) => r.json())) as Sponsor[];
+    const listRes = await fetch("/api/sponsors");
+    const list = (await listRes.json()) as Sponsor[];
     setSponsors(list);
+
+    const promoRes = await fetch("/api/promo-videos");
+    if (!promoRes.ok) {
+      setPromoVideos([]);
+      setErr(
+        `API de vídeos avulsos indisponível (${promoRes.status}). Reinicie o servidor (npm run dev ou build + start).`
+      );
+      return;
+    }
+    const promos = (await promoRes.json()) as PromoVideo[];
+    setPromoVideos(Array.isArray(promos) ? promos : []);
   }, []);
 
   useEffect(() => {
@@ -107,6 +121,146 @@ export function SponsorsPage() {
           ))}
         </div>
         <small>Prioridade na exibição: Master → Oficial → Parceiro → Amigo da casa.</small>
+      </section>
+
+      <section className="panel" id="promo-videos">
+        <h2>Vídeos avulsos (manual)</h2>
+        <p className="sponsors-promo-help">
+          Disparados pelo botão VÍDEO no Admin/Control. Tela cheia, pausam o carrossel e retomam depois.
+        </p>
+        <div className="field">
+          <label>Nome do vídeo</label>
+          <input
+            value={promoName}
+            onChange={(e) => setPromoName(e.target.value)}
+            placeholder="Ex.: Abertura, Hino, Institucional"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                document.getElementById("promo-create-btn")?.click();
+              }
+            }}
+          />
+        </div>
+        <button
+          id="promo-create-btn"
+          type="button"
+          className="btn-primary"
+          onClick={() => {
+            void (async () => {
+              const name = promoName.trim();
+              if (!name) {
+                setErr("Informe o nome do vídeo avulso");
+                setMsg(null);
+                return;
+              }
+              setErr(null);
+              setMsg(null);
+              try {
+                const res = await fetch("/api/promo-videos", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ name, enabled: true, mediaUrl: "" }),
+                });
+                const body = (await res.json().catch(() => null)) as
+                  | { error?: string; id?: string }
+                  | null;
+                if (!res.ok) {
+                  setErr(
+                    body?.error ??
+                      `Falha ao criar vídeo (${res.status}). Reinicie o servidor com o código novo.`
+                  );
+                  return;
+                }
+                setPromoName("");
+                setMsg(`Vídeo "${name}" cadastrado. Envie o arquivo MP4 abaixo.`);
+                await reload();
+                document.getElementById("promo-videos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : "Falha de rede ao criar vídeo avulso");
+              }
+            })();
+          }}
+        >
+          Cadastrar vídeo avulso
+        </button>
+        {err && <p className="sponsors-err">{err}</p>}
+        {msg && <p className="sponsors-ok">{msg}</p>}
+        <div className="sponsors-list" style={{ marginTop: "1rem" }}>
+          {promoVideos.length === 0 && <p>Nenhum vídeo avulso.</p>}
+          {promoVideos.map((v) => (
+            <article key={v.id} className={`sponsors-card ${v.enabled ? "" : "off"}`}>
+              <div className="sponsors-card-media">
+                {v.mediaUrl ? (
+                  <video src={v.mediaUrl} muted playsInline />
+                ) : (
+                  <div className="sponsors-card-placeholder">Sem arquivo</div>
+                )}
+              </div>
+              <div className="sponsors-card-body">
+                <strong>{v.name}</strong>
+                <label className="file-btn btn-ghost">
+                  Enviar vídeo
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    hidden
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setErr(null);
+                      setMsg(null);
+                      try {
+                        const fd = new FormData();
+                        fd.append("media", file);
+                        const res = await fetch(`/api/promo-videos/${v.id}/media`, {
+                          method: "POST",
+                          body: fd,
+                        });
+                        if (!res.ok) {
+                          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+                          setErr(body?.error ?? "Falha no upload");
+                          return;
+                        }
+                        setMsg(`Arquivo de "${v.name}" atualizado.`);
+                        await reload();
+                      } catch (err) {
+                        setErr(err instanceof Error ? err.message : "Falha de rede no upload");
+                      }
+                    }}
+                  />
+                </label>
+                <div className="sponsors-actions">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={async () => {
+                      await fetch(`/api/promo-videos/${v.id}`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ enabled: !v.enabled }),
+                      });
+                      await reload();
+                    }}
+                  >
+                    {v.enabled ? "Desativar" : "Ativar"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={async () => {
+                      if (!confirm(`Excluir "${v.name}"?`)) return;
+                      await fetch(`/api/promo-videos/${v.id}`, { method: "DELETE" });
+                      await reload();
+                    }}
+                  >
+                    Excluir
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className="panel">
@@ -240,11 +394,9 @@ export function SponsorsPage() {
               <article key={s.id} className={`sponsors-card ${s.enabled ? "" : "off"}`}>
                 <div className="sponsors-card-media">
                   {s.mediaUrl ? (
-                    s.mediaType === "video" ? (
-                      <video src={s.mediaUrl} muted playsInline />
-                    ) : (
-                      <img src={s.mediaUrl} alt={s.name} />
-                    )
+                    <img src={s.mediaUrl} alt={s.name} />
+                  ) : s.videoUrl ? (
+                    <video src={s.videoUrl} muted playsInline />
                   ) : (
                     <div className="sponsors-card-placeholder">Sem mídia</div>
                   )}
@@ -257,11 +409,15 @@ export function SponsorsPage() {
                       <em key={slot}>{SLOT_LABELS[slot]}</em>
                     ))}
                   </div>
+                  <p className="sponsors-media-hint">
+                    Imagem: {s.mediaUrl ? "ok" : "—"}.{s.tier === "master" ? " (obrigatória no master)" : ""} Vídeo
+                    carrossel: {s.videoUrl ? "ok" : "—"}
+                  </p>
                   <label className="file-btn btn-ghost">
-                    Enviar arte / vídeo
+                    Enviar imagem
                     <input
                       type="file"
-                      accept="image/*,video/mp4,video/webm,video/quicktime"
+                      accept="image/*"
                       hidden
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
@@ -278,11 +434,50 @@ export function SponsorsPage() {
                           setErr(body?.error ?? "Falha no upload");
                           return;
                         }
-                        setMsg(`Mídia de "${s.name}" atualizada.`);
+                        setMsg(`Imagem de "${s.name}" atualizada.`);
                         await reload();
                       }}
                     />
                   </label>
+                  <label className="file-btn btn-ghost">
+                    Enviar vídeo (carrossel)
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime"
+                      hidden
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setErr(null);
+                        const fd = new FormData();
+                        fd.append("media", file);
+                        const res = await fetch(`/api/sponsors/${s.id}/video`, {
+                          method: "POST",
+                          body: fd,
+                        });
+                        if (!res.ok) {
+                          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+                          setErr(body?.error ?? "Falha no upload de vídeo");
+                          return;
+                        }
+                        setMsg(`Vídeo de "${s.name}" atualizado.`);
+                        await reload();
+                      }}
+                    />
+                  </label>
+                  {s.videoUrl && (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={async () => {
+                        await fetch(`/api/sponsors/${s.id}/video`, { method: "DELETE" });
+                        setMsg(`Vídeo de "${s.name}" removido.`);
+                        await reload();
+                      }}
+                    >
+                      Remover vídeo
+                    </button>
+                  )}
                   <div className="sponsors-actions">
                     <button type="button" className="btn-ghost" onClick={() => startEdit(s)}>
                       Editar

@@ -12,6 +12,7 @@ import type {
   Team,
   Player,
   Effect,
+  PromoVideo,
   Sponsor,
   SponsorMediaType,
   Sport,
@@ -37,15 +38,38 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 
+/** Sponsor / promo videos — arena clips can exceed 50MB (e.g. ~84MB MP4). */
+const MEDIA_UPLOAD_MAX_BYTES = 200 * 1024 * 1024;
+
 const mediaUpload = multer({
   storage,
-  limits: { fileSize: 50 * 1024 * 1024 },
+  limits: { fileSize: MEDIA_UPLOAD_MAX_BYTES },
 });
 
-function detectMediaType(filename: string, mimetype?: string): SponsorMediaType {
-  const lower = `${filename} ${mimetype ?? ""}`.toLowerCase();
-  if (/\.(mp4|webm|mov|m4v)(\?|$)/.test(lower) || lower.includes("video/")) return "video";
+function detectMediaType(
+  filename: string,
+  mimetype?: string,
+  originalname?: string
+): SponsorMediaType {
+  const ext = path.extname(originalname || filename || "").toLowerCase();
+  if ([".mp4", ".webm", ".mov", ".m4v"].includes(ext)) return "video";
+  const mime = (mimetype ?? "").toLowerCase();
+  if (mime.startsWith("video/") || mime.includes("mp4") || mime.includes("quicktime")) {
+    return "video";
+  }
   return "image";
+}
+
+function multerErrorMessage(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  const code = "code" in err ? String((err as { code?: string }).code) : "";
+  if (code === "LIMIT_FILE_SIZE") {
+    return `Arquivo muito grande (máx. ${Math.round(MEDIA_UPLOAD_MAX_BYTES / (1024 * 1024))} MB)`;
+  }
+  if (err instanceof multer.MulterError) {
+    return err.message || "Falha no upload";
+  }
+  return null;
 }
 
 export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express {
@@ -209,7 +233,8 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
     const sponsor = db.createSponsor({
       name: body.name,
       mediaUrl: body.mediaUrl ?? null,
-      mediaType: body.mediaType === "video" ? "video" : "image",
+      mediaType: "image",
+      videoUrl: body.videoUrl ?? null,
       tier,
       slots: normalizeSponsorSlots(body.slots),
       enabled,
@@ -229,9 +254,7 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
     const patch: Partial<Sponsor> = { ...body };
     if (body.slots !== undefined) patch.slots = normalizeSponsorSlots(body.slots);
     if (body.tier !== undefined) patch.tier = normalizeSponsorTier(body.tier);
-    if (body.mediaType !== undefined) {
-      patch.mediaType = body.mediaType === "video" ? "video" : "image";
-    }
+    patch.mediaType = "image";
     const nextTier = normalizeSponsorTier(patch.tier ?? existing.tier);
     const nextEnabled = patch.enabled ?? existing.enabled;
     if (nextEnabled) {
@@ -267,9 +290,13 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
       res.status(400).json({ error: "Arquivo ausente" });
       return;
     }
+    const kind = detectMediaType(req.file.filename, req.file.mimetype, req.file.originalname);
+    if (kind === "video") {
+      res.status(400).json({ error: "Use o upload de vídeo do carrossel para arquivos de vídeo" });
+      return;
+    }
     const mediaUrl = `/uploads/${req.file.filename}`;
-    const mediaType = detectMediaType(req.file.filename, req.file.mimetype);
-    const sponsor = db.updateSponsor(req.params.id, { mediaUrl, mediaType });
+    const sponsor = db.updateSponsor(req.params.id, { mediaUrl, mediaType: "image" });
     if (!sponsor) {
       res.status(404).json({ error: "Patrocinador não encontrado" });
       return;
@@ -277,6 +304,142 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
     eventBus.emit("STATE_CHANGED", null);
     engine.refreshIdleSponsors();
     res.json(sponsor);
+  });
+
+  api.post("/sponsors/:id/video", (req, res) => {
+    mediaUpload.single("media")(req, res, (err) => {
+      const multerMsg = multerErrorMessage(err);
+      if (multerMsg) {
+        res.status(400).json({ error: multerMsg });
+        return;
+      }
+      if (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : "Falha no upload" });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: "Arquivo ausente" });
+        return;
+      }
+      const kind = detectMediaType(
+        req.file.filename,
+        req.file.mimetype,
+        req.file.originalname
+      );
+      if (kind !== "video") {
+        res.status(400).json({
+          error: `Envie um vídeo (mp4, webm, mov). Recebido: ${req.file.originalname || req.file.filename} (${req.file.mimetype || "sem mime"})`,
+        });
+        return;
+      }
+      const videoUrl = `/uploads/${req.file.filename}`;
+      const sponsor = db.updateSponsor(req.params.id, { videoUrl });
+      if (!sponsor) {
+        res.status(404).json({ error: "Patrocinador não encontrado" });
+        return;
+      }
+      eventBus.emit("STATE_CHANGED", null);
+      engine.refreshIdleSponsors();
+      res.json(sponsor);
+    });
+  });
+
+  api.delete("/sponsors/:id/video", (req, res) => {
+    const sponsor = db.updateSponsor(req.params.id, { videoUrl: null });
+    if (!sponsor) {
+      res.status(404).json({ error: "Patrocinador não encontrado" });
+      return;
+    }
+    eventBus.emit("STATE_CHANGED", null);
+    engine.refreshIdleSponsors();
+    res.json(sponsor);
+  });
+
+  api.get("/promo-videos", (_req, res) => {
+    res.json(db.listPromoVideos());
+  });
+
+  api.post("/promo-videos", (req, res) => {
+    try {
+      const body = req.body as Partial<PromoVideo>;
+      if (!body.name?.trim()) {
+        res.status(400).json({ error: "Nome obrigatório" });
+        return;
+      }
+      const video = db.createPromoVideo({
+        name: body.name.trim(),
+        mediaUrl: typeof body.mediaUrl === "string" ? body.mediaUrl : "",
+        enabled: body.enabled ?? true,
+      });
+      eventBus.emit("STATE_CHANGED", null);
+      res.status(201).json(video);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "Falha ao criar vídeo avulso",
+      });
+    }
+  });
+
+  api.put("/promo-videos/:id", (req, res) => {
+    const body = req.body as Partial<PromoVideo>;
+    const patch: Partial<Pick<PromoVideo, "name" | "mediaUrl" | "enabled">> = {};
+    if (body.name !== undefined) patch.name = String(body.name).trim();
+    if (body.mediaUrl !== undefined) patch.mediaUrl = body.mediaUrl;
+    if (body.enabled !== undefined) patch.enabled = Boolean(body.enabled);
+    const video = db.updatePromoVideo(req.params.id, patch);
+    if (!video) {
+      res.status(404).json({ error: "Vídeo não encontrado" });
+      return;
+    }
+    eventBus.emit("STATE_CHANGED", null);
+    res.json(video);
+  });
+
+  api.delete("/promo-videos/:id", (req, res) => {
+    const ok = db.deletePromoVideo(req.params.id);
+    if (!ok) {
+      res.status(404).json({ error: "Vídeo não encontrado" });
+      return;
+    }
+    eventBus.emit("STATE_CHANGED", null);
+    res.json({ ok: true });
+  });
+
+  api.post("/promo-videos/:id/media", (req, res) => {
+    mediaUpload.single("media")(req, res, (err) => {
+      const multerMsg = multerErrorMessage(err);
+      if (multerMsg) {
+        res.status(400).json({ error: multerMsg });
+        return;
+      }
+      if (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : "Falha no upload" });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: "Arquivo ausente" });
+        return;
+      }
+      const kind = detectMediaType(
+        req.file.filename,
+        req.file.mimetype,
+        req.file.originalname
+      );
+      if (kind !== "video") {
+        res.status(400).json({
+          error: `Envie um vídeo (mp4, webm, mov). Recebido: ${req.file.originalname || req.file.filename} (${req.file.mimetype || "sem mime"})`,
+        });
+        return;
+      }
+      const mediaUrl = `/uploads/${req.file.filename}`;
+      const video = db.updatePromoVideo(req.params.id, { mediaUrl });
+      if (!video) {
+        res.status(404).json({ error: "Vídeo não encontrado" });
+        return;
+      }
+      eventBus.emit("STATE_CHANGED", null);
+      res.json(video);
+    });
   });
 
   api.get("/peladas", (_req, res) => {

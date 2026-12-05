@@ -20,6 +20,14 @@
   color: var(--ok);
 }
 
+.sponsors-promo-help,
+.sponsors-media-hint {
+  opacity: 0.75;
+  font-size: 0.9rem;
+  margin: 0.35rem 0 0.75rem;
+  line-height: 1.35;
+}
+
 .sponsors-slots {
   display: flex;
   flex-wrap: wrap;

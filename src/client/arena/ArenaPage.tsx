@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { formatCountdownMs, getPeladaSessionRemainingMs } from "@shared/pelada/clock";
+import {
+  formatCountdownMs,
+  getPeladaGameRemainingMs,
+  getPeladaSessionRemainingMs,
+} from "@shared/pelada/clock";
 import { useArenaSocket } from "../../hooks/useArenaSocket";
 import { Scoreboard } from "../../components/scoreboard/Scoreboard";
 import { VolleyballScoreboard } from "../../components/scoreboard/VolleyballScoreboard";
@@ -50,11 +54,15 @@ function useNow(tickMs = 250): number {
 }
 
 export function ArenaPage() {
-  const { connected, state, lastEffect } = useArenaSocket({ role: "arena" });
+  const { connected, state, lastEffect, send } = useArenaSocket({ role: "arena" });
   const [ready, setReady] = useState(false);
   const [playedKey, setPlayedKey] = useState<string | null>(null);
   const clock = useLocalClock();
   const now = useNow();
+
+  const reportSponsorVideoEnded = (sponsorId: string) => {
+    send({ type: "SPONSOR_VIDEO_ENDED", payload: { sponsorId } });
+  };
 
   useEffect(() => {
     void audioManager.preload(AUDIO_URLS);
@@ -67,12 +75,12 @@ export function ArenaPage() {
   }, [state?.settings]);
 
   useEffect(() => {
-    if (!lastEffect || !ready) return;
+    if (!lastEffect || !ready || state?.overlayVideo) return;
     const key = `${lastEffect.type}-${lastEffect.startedAt}`;
     if (key === playedKey) return;
     setPlayedKey(key);
     audioManager.play(lastEffect.sound);
-  }, [lastEffect, ready, playedKey]);
+  }, [lastEffect, ready, playedKey, state?.overlayVideo]);
 
   const match = state?.match ?? null;
   const pelada = state?.peladaSession ?? null;
@@ -166,6 +174,13 @@ export function ArenaPage() {
 
   const arenaName = state?.settings.arenaName ?? "ARENA";
   const advertisePhone = state?.settings.advertisePhone ?? "(11) 99999-9999";
+  const overlayVideo = state?.overlayVideo ?? null;
+
+  useEffect(() => {
+    if (!overlayVideo) return;
+    audioManager.unlock();
+    audioManager.stop();
+  }, [overlayVideo?.id]);
 
   const halftimeTop = {
     left: "INTERVALO",
@@ -207,26 +222,72 @@ export function ArenaPage() {
       {ready && (
         <>
           <div className="arena-stage">
+            {overlayVideo ? (
+              <div className="arena-promo-overlay">
+                <video
+                  key={overlayVideo.id}
+                  className="sponsor-media"
+                  src={overlayVideo.mediaUrl}
+                  autoPlay
+                  playsInline
+                  controls={false}
+                  onLoadedData={(e) => {
+                    audioManager.unlock();
+                    const el = e.currentTarget;
+                    el.muted = false;
+                    el.volume = 1;
+                    void el.play().catch(() => {
+                      // Retry once after unlock (autoplay policies)
+                      audioManager.unlock();
+                      el.muted = false;
+                      void el.play().catch(() => undefined);
+                    });
+                  }}
+                  onEnded={() => send({ type: "PROMO_VIDEO_ENDED" })}
+                />
+              </div>
+            ) : (
+              <>
             {showPeladaAd && pelada && (
               <PeladaAdOverlay
                 session={pelada}
                 now={now}
-                sponsorNode={<SponsorMedia sponsor={peladaAdSponsor} />}
+                sponsorNode={
+                  <SponsorMedia
+                    sponsor={peladaAdSponsor}
+                    prefer="video"
+                    playOnce={Boolean(peladaAdSponsor?.videoUrl)}
+                    onVideoEnded={() => {
+                      if (peladaAdSponsor?.id) reportSponsorVideoEnded(peladaAdSponsor.id);
+                    }}
+                  />
+                }
               />
             )}
             {showPeladaMaster && pelada && (
               <HorizontalSponsorLayout
                 mode="idle"
                 sponsor={peladaMaster}
+                preferVideo
+                onSponsorVideoEnded={reportSponsorVideoEnded}
                 bottomStrip={{
-                  left:
-                    pelada.phase === "paused"
-                      ? "PAUSADO"
-                      : pelada.phase === "lobby"
-                        ? "AGUARDANDO"
-                        : "TROCA DE TIMES",
-                  center: `${pelada.team1Score} — ${pelada.team2Score}`,
-                  right: formatCountdownMs(getPeladaSessionRemainingMs(pelada, now)),
+                  cells: [
+                    {
+                      text:
+                        pelada.phase === "paused"
+                          ? "PAUSADO"
+                          : pelada.phase === "lobby"
+                            ? "AGUARDANDO"
+                            : "TROCA DE TIMES",
+                    },
+                    { text: `${pelada.team1Score} — ${pelada.team2Score}` },
+                    {
+                      text: formatCountdownMs(getPeladaGameRemainingMs(pelada, now)),
+                      strong: true,
+                    },
+                    { text: clock.time },
+                    { text: `GERAL ${formatCountdownMs(getPeladaSessionRemainingMs(pelada, now))}` },
+                  ],
                 }}
               />
             )}
@@ -238,6 +299,8 @@ export function ArenaPage() {
               <HorizontalSponsorLayout
                 mode={sponsorDisplay.mode}
                 sponsor={currentSponsor}
+                preferVideo
+                onSponsorVideoEnded={reportSponsorVideoEnded}
                 topStrip={sponsorDisplay.mode === "halftime" ? halftimeTop : undefined}
                 bottomStrip={
                   sponsorDisplay.mode === "halftime"
@@ -273,6 +336,8 @@ export function ArenaPage() {
               </div>
             )}
             <EffectLayer effect={isPeladaBuzzer ? null : lastEffect} state={state} />
+              </>
+            )}
           </div>
           <div className="arena-hud">
             <span className={`conn-dot ${connected ? "on" : ""}`} />

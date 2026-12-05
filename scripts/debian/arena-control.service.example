@@ -1,0 +1,34 @@
+# Exemplo de unit systemd para Arena Control (Debian/Ubuntu).
+#
+# 1. Ajuste User, WorkingDirectory e PATH do Node (nvm ou /usr/bin).
+# 2. Copie:
+#      sudo cp scripts/debian/arena-control.service.example /etc/systemd/system/arena-control.service
+#      sudo systemctl daemon-reload
+#      sudo systemctl enable --now arena-control
+# 3. Depois use scripts/debian/arena-update-and-start.sh (ele detecta o service e dá restart).
+
+[Unit]
+Description=Arena Control
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=arena
+Group=arena
+WorkingDirectory=/opt/arena-control
+Environment=NODE_ENV=production
+Environment=PORT=3000
+# Se usar nvm, descomente e ajuste a versão:
+# Environment=PATH=/home/arena/.nvm/versions/node/v24.21.0/bin:/usr/bin
+ExecStart=/usr/bin/npm start
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# Dados persistentes (SQLite + uploads) em ./data — não limpar no deploy
+ReadWritePaths=/opt/arena-control/data
+
+[Install]
+WantedBy=multi-user.target

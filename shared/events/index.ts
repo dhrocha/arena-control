@@ -46,6 +46,10 @@ export type ClientCommand =
   | { type: "SHOW_SPONSORS"; payload?: Record<string, never> }
   | { type: "SHOW_TEAM_INTRO"; payload?: Record<string, never> }
   | { type: "SHOW_COUNTDOWN"; payload?: Record<string, never> }
+  | { type: "SPONSOR_VIDEO_ENDED"; payload: { sponsorId: string } }
+  | { type: "PLAY_PROMO_VIDEO"; payload: { id: string } }
+  | { type: "STOP_PROMO_VIDEO"; payload?: Record<string, never> }
+  | { type: "PROMO_VIDEO_ENDED"; payload?: Record<string, never> }
   | {
       type: "REGISTER_POINT";
       payload: {

@@ -12,8 +12,8 @@ import type {
   Settings,
   PeladaBooking,
   PeladaBookingStatus,
+  PromoVideo,
   Sponsor,
-  SponsorMediaType,
   Sport,
   Team,
 } from "../../shared/types/index.ts";
@@ -213,6 +213,17 @@ export class ArenaDatabase {
     this.ensureColumn("matches", "sport_state", "TEXT");
     this.ensureColumn("effects", "sport", "TEXT NOT NULL DEFAULT 'ALL'");
     this.ensureColumn("pelada_bookings", "pin", "TEXT");
+    this.ensureColumn("sponsors", "video_url", "TEXT");
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS promo_videos (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        media_url TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
     this.backfillPeladaPins();
   }
 
@@ -559,11 +570,12 @@ export class ArenaDatabase {
     };
     this.db
       .prepare(
-        `INSERT INTO sponsors (id, name, media_url, media_type, tier, slots, enabled, created_at, updated_at)
-         VALUES (@id, @name, @mediaUrl, @mediaType, @tier, @slots, @enabled, @createdAt, @updatedAt)`
+        `INSERT INTO sponsors (id, name, media_url, media_type, video_url, tier, slots, enabled, created_at, updated_at)
+         VALUES (@id, @name, @mediaUrl, @mediaType, @videoUrl, @tier, @slots, @enabled, @createdAt, @updatedAt)`
       )
       .run({
         ...sponsor,
+        videoUrl: sponsor.videoUrl ?? null,
         slots: JSON.stringify(sponsor.slots),
         enabled: sponsor.enabled ? 1 : 0,
       });
@@ -583,11 +595,12 @@ export class ArenaDatabase {
     };
     this.db
       .prepare(
-        `UPDATE sponsors SET name=@name, media_url=@mediaUrl, media_type=@mediaType, tier=@tier,
+        `UPDATE sponsors SET name=@name, media_url=@mediaUrl, media_type=@mediaType, video_url=@videoUrl, tier=@tier,
          slots=@slots, enabled=@enabled, updated_at=@updatedAt WHERE id=@id`
       )
       .run({
         ...updated,
+        videoUrl: updated.videoUrl ?? null,
         slots: JSON.stringify(updated.slots),
         enabled: updated.enabled ? 1 : 0,
       });
@@ -596,6 +609,71 @@ export class ArenaDatabase {
 
   deleteSponsor(id: string): boolean {
     const result = this.db.prepare("DELETE FROM sponsors WHERE id = ?").run(id);
+    return result.changes > 0;
+  }
+
+  listPromoVideos(): PromoVideo[] {
+    const rows = this.db.prepare("SELECT * FROM promo_videos").all() as Array<Record<string, unknown>>;
+    return rows
+      .map(mapPromoVideo)
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
+  }
+
+  getPromoVideo(id: string): PromoVideo | null {
+    const row = this.db.prepare("SELECT * FROM promo_videos WHERE id = ?").get(id) as
+      | Record<string, unknown>
+      | undefined;
+    return row ? mapPromoVideo(row) : null;
+  }
+
+  createPromoVideo(input: { name: string; mediaUrl: string; enabled?: boolean }): PromoVideo {
+    const now = Date.now();
+    const video: PromoVideo = {
+      id: uuid(),
+      name: input.name.trim() || "Vídeo",
+      mediaUrl: input.mediaUrl,
+      enabled: input.enabled ?? true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO promo_videos (id, name, media_url, enabled, created_at, updated_at)
+         VALUES (@id, @name, @mediaUrl, @enabled, @createdAt, @updatedAt)`
+      )
+      .run({
+        ...video,
+        enabled: video.enabled ? 1 : 0,
+      });
+    return video;
+  }
+
+  updatePromoVideo(
+    id: string,
+    patch: Partial<Pick<PromoVideo, "name" | "mediaUrl" | "enabled">>
+  ): PromoVideo | null {
+    const existing = this.getPromoVideo(id);
+    if (!existing) return null;
+    const updated: PromoVideo = {
+      ...existing,
+      ...patch,
+      id,
+      updatedAt: Date.now(),
+    };
+    this.db
+      .prepare(
+        `UPDATE promo_videos SET name=@name, media_url=@mediaUrl, enabled=@enabled, updated_at=@updatedAt
+         WHERE id=@id`
+      )
+      .run({
+        ...updated,
+        enabled: updated.enabled ? 1 : 0,
+      });
+    return updated;
+  }
+
+  deletePromoVideo(id: string): boolean {
+    const result = this.db.prepare("DELETE FROM promo_videos WHERE id = ?").run(id);
     return result.changes > 0;
   }
 
@@ -795,11 +873,13 @@ export class ArenaDatabase {
       for (const sponsor of data.sponsors ?? []) {
         this.db
           .prepare(
-            `INSERT INTO sponsors (id, name, media_url, media_type, tier, slots, enabled, created_at, updated_at)
-             VALUES (@id, @name, @mediaUrl, @mediaType, @tier, @slots, @enabled, @createdAt, @updatedAt)`
+            `INSERT INTO sponsors (id, name, media_url, media_type, video_url, tier, slots, enabled, created_at, updated_at)
+             VALUES (@id, @name, @mediaUrl, @mediaType, @videoUrl, @tier, @slots, @enabled, @createdAt, @updatedAt)`
           )
           .run({
             ...sponsor,
+            mediaType: "image",
+            videoUrl: sponsor.videoUrl ?? null,
             slots: JSON.stringify(normalizeSponsorSlots(sponsor.slots)),
             enabled: sponsor.enabled ? 1 : 0,
           });
@@ -856,7 +936,11 @@ export class ArenaDatabase {
   }
 
   close(): void {
-    this.db.close();
+    try {
+      if (this.db.open) this.db.close();
+    } catch {
+      // already closed / native teardown race (tsx watch + Node 24)
+    }
   }
 }
 
@@ -894,14 +978,31 @@ function mapSponsor(row: Record<string, unknown>): Sponsor {
   } catch {
     slotsRaw = [];
   }
-  const mediaType: SponsorMediaType = row.media_type === "video" ? "video" : "image";
+  const legacyVideo = row.media_type === "video";
+  const storedVideo = (row.video_url as string | null) ?? null;
+  const storedMedia = (row.media_url as string | null) ?? null;
+  // Legacy: media_url held a video — promote to videoUrl and clear still.
+  const videoUrl = storedVideo ?? (legacyVideo ? storedMedia : null);
+  const mediaUrl = legacyVideo && !storedVideo ? null : storedMedia;
   return {
     id: String(row.id),
     name: String(row.name),
-    mediaUrl: (row.media_url as string | null) ?? null,
-    mediaType,
+    mediaUrl,
+    mediaType: "image",
+    videoUrl,
     tier: normalizeSponsorTier(row.tier),
     slots: normalizeSponsorSlots(slotsRaw),
+    enabled: Boolean(row.enabled),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
+}
+
+function mapPromoVideo(row: Record<string, unknown>): PromoVideo {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    mediaUrl: String(row.media_url),
     enabled: Boolean(row.enabled),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),

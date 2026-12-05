@@ -5,8 +5,10 @@ import { eventBus } from "./EventBus.ts";
 
 const AD_INTERVAL_MS = 60_000;
 const AD_DURATION_MS = 10_000;
-/** Rotate sponsor shown on lobby / pause / between_games. */
+/** Rotate sponsor shown on lobby / pause / between_games (images). */
 const IDLE_SPONSOR_ROTATE_MS = 60_000;
+/** Safety timeout when idle/ad item is a video (Arena reports real end). */
+const VIDEO_FALLBACK_MS = 5 * 60_000;
 const DEFAULT_GAME_DURATION_SEC = 5 * 60;
 const DEFAULT_TEAM1_COLOR = "#1e88e5";
 const DEFAULT_TEAM2_COLOR = "#e53935";
@@ -334,7 +336,8 @@ export class PeladaEngine {
         this.lastAdIndex = adIndex;
         const sponsor = this.nextAdSponsor();
         if (sponsor) {
-          this.session.ad = { sponsorId: sponsor.id, endsAt: now + AD_DURATION_MS };
+          const duration = sponsor.videoUrl ? VIDEO_FALLBACK_MS : AD_DURATION_MS;
+          this.session.ad = { sponsorId: sponsor.id, endsAt: now + duration };
           eventBus.emit("STATE_CHANGED", null);
         }
       }
@@ -390,8 +393,34 @@ export class PeladaEngine {
       }
       return;
     }
-    if (now - this.idleSponsorSince < IDLE_SPONSOR_ROTATE_MS) return;
+    const currentId = this.idlePlaylist[this.idlePlaylistIndex];
+    const current = currentId
+      ? this.db.listSponsors().find((s) => s.id === currentId)
+      : null;
+    const waitMs = current?.videoUrl ? VIDEO_FALLBACK_MS : IDLE_SPONSOR_ROTATE_MS;
+    if (now - this.idleSponsorSince < waitMs) return;
 
+    this.stepIdleSponsor(now);
+  }
+
+  /** Advance idle/ad when Arena reports video ended. */
+  onSponsorMediaEnded(sponsorId: string): void {
+    if (!this.session) return;
+    if (this.session.ad?.sponsorId === sponsorId) {
+      this.session.ad = null;
+      eventBus.emit("STATE_CHANGED", null);
+      return;
+    }
+    const { phase } = this.session;
+    if (phase !== "lobby" && phase !== "paused" && phase !== "between_games") return;
+    if (this.session.masterSponsorId !== sponsorId) return;
+    const current = this.db.listSponsors().find((s) => s.id === sponsorId);
+    if (!current?.videoUrl) return;
+    this.stepIdleSponsor(Date.now());
+  }
+
+  private stepIdleSponsor(now: number): void {
+    if (!this.session || this.idlePlaylist.length === 0) return;
     this.idlePlaylistIndex = (this.idlePlaylistIndex + 1) % this.idlePlaylist.length;
     this.idleSponsorSince = now;
     this.session.masterSponsorId = this.idlePlaylist[this.idlePlaylistIndex] ?? null;
