@@ -423,7 +423,7 @@ export function AdminPage() {
                       {
                         key: "mvp",
                         label: "CRAQUE",
-                        disabled: !match || !isGameDay,
+                        disabled: !match || !isGameDay || status !== "finished",
                         onClick: () => {
                           setMvpTeamId(null);
                           setMvpOpen(true);

@@ -713,6 +713,18 @@ export class ArenaDatabase {
     return row ? mapMatch(row) : null;
   }
 
+  /** Latest match including finished — keeps post-game MVP UI until a new match is created. */
+  getLatestMatch(): Match | null {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM matches
+         ORDER BY created_at DESC
+         LIMIT 1`
+      )
+      .get() as Record<string, unknown> | undefined;
+    return row ? mapMatch(row) : null;
+  }
+
   createMatch(input: Omit<Match, "id" | "createdAt" | "updatedAt">): Match {
     const now = Date.now();
     const match: Match = {

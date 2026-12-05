@@ -82,6 +82,13 @@ export function ArenaPage() {
     audioManager.play(lastEffect.sound);
   }, [lastEffect, ready, playedKey, state?.overlayVideo]);
 
+  // Cut effect music when the timed effect ends (EFFECT_CANCEL → lastEffect null).
+  useEffect(() => {
+    if (!lastEffect) {
+      audioManager.stop();
+    }
+  }, [lastEffect]);
+
   const match = state?.match ?? null;
   const pelada = state?.peladaSession ?? null;
   const home = match ? state?.teams.find((t) => t.id === match.homeTeamId) : null;

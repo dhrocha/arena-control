@@ -141,9 +141,14 @@ describe("regressão futebol", () => {
     engine["beginPlaying"](db.getActiveMatch()!);
     expect(db.getActiveMatch()?.status).toBe("playing");
 
-    engine.selectMvp({ playerId: player.id });
-    expect(db.getActiveMatch()?.mvpPlayerId).toBe(player.id);
+    expect(() => engine.selectMvp({ playerId: player.id })).toThrow(/após o fim/);
+
     engine.finishMatch();
+    expect(db.getActiveMatch()).toBeNull();
+    expect(db.getLatestMatch()?.status).toBe("finished");
+
+    engine.selectMvp({ playerId: player.id });
+    expect(db.getLatestMatch()?.mvpPlayerId).toBe(player.id);
     expect(db.getMatch(db.listMatches()[0].id)?.mvpPlayerId).toBe(player.id);
   });
 

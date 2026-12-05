@@ -103,7 +103,8 @@ export class MatchEngine {
   }
 
   getState(): AppState {
-    const match = this.db.getActiveMatch();
+    // Include finished match so control can pick MVP after FIM.
+    const match = this.db.getLatestMatch();
     return {
       settings: this.db.getSettings(),
       teams: this.db.listTeams(),
@@ -604,7 +605,12 @@ export class MatchEngine {
   }
 
   selectMvp(input: { playerId?: string; teamId?: string; playerName?: string }): void {
-    const match = this.requireMatch();
+    const match = this.db.getLatestMatch();
+    if (!match) throw new Error("Nenhuma partida encontrada");
+    if (match.status !== "finished") {
+      throw new Error("Defina o craque após o fim da partida");
+    }
+
     let teamId: string;
     let playerId: string | null = null;
     let playerName: string | undefined;
@@ -638,7 +644,7 @@ export class MatchEngine {
     });
 
     if (match.mode === "gameday") {
-      // Intro → master 5s → MVP 10s → scoreboard (never leave carousel view empty)
+      // Tease → master → MVP → idle sponsors (never leave carousel view empty)
       this.clearEffect(false);
       this.clearEffectQueue();
       this.stopSponsorCarousel();

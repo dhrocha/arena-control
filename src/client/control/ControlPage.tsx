@@ -575,17 +575,6 @@ export function ControlPage() {
                     PAUSAR
                   </button>
                 )}
-                {isGameDay && match.status !== "setup" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMvpTeamId(null);
-                      setScreen("mvp");
-                    }}
-                  >
-                    CRAQUE
-                  </button>
-                )}
               </section>
 
               {match.status !== "setup" && (
