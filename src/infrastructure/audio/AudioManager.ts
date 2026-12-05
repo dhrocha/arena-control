@@ -5,6 +5,7 @@ export class AudioManager {
   private effectsVolume = 1;
   private muted = false;
   private current: HTMLAudioElement | null = null;
+  private stopTimer: ReturnType<typeof setTimeout> | null = null;
 
   async preload(urls: string[]): Promise<void> {
     await Promise.all(
@@ -45,16 +46,25 @@ export class AudioManager {
     if (muted) this.stop();
   }
 
-  play(url: string | null | undefined): void {
-    if (!url || this.muted) return;
+  /**
+   * Play effect audio. Pass null/undefined to stop.
+   * When maxDurationMs is set, audio is force-stopped at the effect duration
+   * so a longer file cannot outlive the on-screen art.
+   */
+  play(url: string | null | undefined, maxDurationMs?: number): void {
+    if (!url || this.muted) {
+      this.stop();
+      return;
+    }
     this.unlock();
+    this.clearStopTimer();
     try {
       let audio = this.sounds.get(url);
       if (!audio) {
         audio = new Audio(url);
         this.sounds.set(url, audio);
       }
-      if (this.current && this.current !== audio) {
+      if (this.current) {
         this.current.pause();
         this.current.currentTime = 0;
       }
@@ -64,16 +74,31 @@ export class AudioManager {
       void clone.play().catch((err) => {
         console.warn("[AudioManager] play bloqueado:", err);
       });
+
+      if (maxDurationMs != null && maxDurationMs > 0) {
+        this.stopTimer = setTimeout(() => {
+          this.stopTimer = null;
+          if (this.current === clone) this.stop();
+        }, maxDurationMs);
+      }
     } catch (err) {
       console.warn("[AudioManager] erro ao reproduzir:", err);
     }
   }
 
   stop(): void {
+    this.clearStopTimer();
     if (this.current) {
       this.current.pause();
       this.current.currentTime = 0;
       this.current = null;
+    }
+  }
+
+  private clearStopTimer(): void {
+    if (this.stopTimer) {
+      clearTimeout(this.stopTimer);
+      this.stopTimer = null;
     }
   }
 }

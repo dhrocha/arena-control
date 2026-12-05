@@ -75,19 +75,20 @@ export function ArenaPage() {
   }, [state?.settings]);
 
   useEffect(() => {
-    if (!lastEffect || !ready || state?.overlayVideo) return;
+    if (!ready || state?.overlayVideo) {
+      audioManager.stop();
+      return;
+    }
+    if (!lastEffect) {
+      audioManager.stop();
+      return;
+    }
     const key = `${lastEffect.type}-${lastEffect.startedAt}`;
     if (key === playedKey) return;
     setPlayedKey(key);
-    audioManager.play(lastEffect.sound);
+    // Cap playback to effect duration so a longer file cannot outlive the art.
+    audioManager.play(lastEffect.sound, lastEffect.duration);
   }, [lastEffect, ready, playedKey, state?.overlayVideo]);
-
-  // Cut effect music when the timed effect ends (EFFECT_CANCEL → lastEffect null).
-  useEffect(() => {
-    if (!lastEffect) {
-      audioManager.stop();
-    }
-  }, [lastEffect]);
 
   const match = state?.match ?? null;
   const pelada = state?.peladaSession ?? null;

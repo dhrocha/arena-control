@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import type { ClientCommand, ServerMessage } from "@shared/events/index";
 import type { AppState, ClientRole, EffectPayload } from "@shared/types/index";
+import { audioManager } from "../infrastructure/audio/AudioManager";
 
 function makeClientId(role: ClientRole): string {
   const key = `arena-client-id-${role}`;
@@ -120,6 +121,7 @@ export function useArenaSocket(options: UseArenaSocketOptions) {
               break;
             case "EFFECT_CANCEL":
               setLastEffect(null);
+              audioManager.stop();
               break;
             case "AUTH_OK":
               setAuthenticated(true);
