@@ -1,13 +1,58 @@
+/**
+ * Survives Vite HMR so orphaned players from a previous module instance
+ * can still be force-stopped.
+ */
+type ArenaAudioGlobal = typeof globalThis & {
+  __arenaLiveAudio?: Set<HTMLAudioElement>;
+  __arenaAudioGeneration?: number;
+};
+
+const g = globalThis as ArenaAudioGlobal;
+const liveAudio: Set<HTMLAudioElement> = g.__arenaLiveAudio ?? new Set();
+g.__arenaLiveAudio = liveAudio;
+
+function killElement(audio: HTMLAudioElement): void {
+  try {
+    audio.pause();
+  } catch {
+    // ignore
+  }
+  try {
+    audio.volume = 0;
+    audio.muted = true;
+    audio.currentTime = 0;
+    audio.removeAttribute("src");
+    audio.src = "";
+    audio.load();
+  } catch {
+    // ignore teardown errors
+  }
+}
+
+function killAllLive(): void {
+  for (const audio of [...liveAudio]) {
+    killElement(audio);
+  }
+  liveAudio.clear();
+}
+
 export class AudioManager {
-  private sounds = new Map<string, HTMLAudioElement>();
+  private sounds = new Map<string, string>();
   private unlocked = false;
   private masterVolume = 0.8;
   private effectsVolume = 1;
   private muted = false;
   private current: HTMLAudioElement | null = null;
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
-  private playGeneration = 0;
-  private timeUpdateHandler: ((this: HTMLAudioElement, ev: Event) => void) | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  private get generation(): number {
+    return g.__arenaAudioGeneration ?? 0;
+  }
+
+  private set generation(value: number) {
+    g.__arenaAudioGeneration = value;
+  }
 
   async preload(urls: string[]): Promise<void> {
     await Promise.all(
@@ -21,7 +66,7 @@ export class AudioManager {
             audio.addEventListener("error", () => resolve(), { once: true });
             audio.load();
           });
-          this.sounds.set(url, audio);
+          this.sounds.set(url, audio.currentSrc || url);
         } catch {
           console.warn("[AudioManager] falha ao carregar", url);
         }
@@ -50,8 +95,8 @@ export class AudioManager {
 
   /**
    * Play effect audio. Pass null/undefined to stop.
-   * When maxDurationMs is set, audio is force-stopped at that mark so a longer
-   * file cannot outlive the on-screen art (effect duration).
+   * When maxDurationMs is set, playback is hard-capped so a longer file
+   * (e.g. 4 min) cannot outlive the on-screen art.
    */
   play(url: string | null | undefined, maxDurationMs?: number): void {
     if (!url || this.muted) {
@@ -61,36 +106,59 @@ export class AudioManager {
     this.unlock();
     this.stop();
 
+    const capMs =
+      maxDurationMs != null && Number.isFinite(maxDurationMs) && maxDurationMs > 0
+        ? maxDurationMs
+        : null;
+
     try {
-      // Fresh element per play — avoids cloneNode quirks and leftover buffers.
-      const cached = this.sounds.get(url);
-      const audio = new Audio(cached?.src || url);
+      const baseUrl = (this.sounds.get(url) || url).split("#")[0];
+      // Media Fragments (#t=start,end) — best-effort native end at cap.
+      const src =
+        capMs != null ? `${baseUrl}#t=0,${(capMs / 1000).toFixed(3)}` : baseUrl;
+
+      const audio = new Audio();
       audio.preload = "auto";
       audio.volume = Math.max(0, Math.min(1, this.masterVolume * this.effectsVolume));
+      audio.src = src;
+      liveAudio.add(audio);
       this.current = audio;
-      const generation = ++this.playGeneration;
+      const generation = ++this.generation;
+      const startedAt = performance.now();
 
-      void audio.play().catch((err) => {
-        console.warn("[AudioManager] play bloqueado:", err);
-      });
+      void audio
+        .play()
+        .then(() => {
+          if (this.generation !== generation || this.current !== audio) {
+            killElement(audio);
+            liveAudio.delete(audio);
+          }
+        })
+        .catch((err) => {
+          console.warn("[AudioManager] play bloqueado:", err);
+        });
 
-      if (maxDurationMs != null && maxDurationMs > 0) {
-        const limitSec = maxDurationMs / 1000;
-        const onTimeUpdate = () => {
-          if (this.playGeneration !== generation || this.current !== audio) return;
-          if (audio.currentTime >= limitSec) {
+      if (capMs != null) {
+        const limitSec = capMs / 1000;
+        this.pollTimer = setInterval(() => {
+          if (this.generation !== generation) {
+            this.clearPollTimer();
+            return;
+          }
+          const elapsed = performance.now() - startedAt;
+          if (
+            elapsed >= capMs ||
+            audio.ended ||
+            (!audio.paused && audio.currentTime >= limitSec - 0.05)
+          ) {
             this.stop();
           }
-        };
-        this.timeUpdateHandler = onTimeUpdate;
-        audio.addEventListener("timeupdate", onTimeUpdate);
+        }, 50);
 
         this.stopTimer = setTimeout(() => {
           this.stopTimer = null;
-          if (this.playGeneration === generation && this.current === audio) {
-            this.stop();
-          }
-        }, maxDurationMs);
+          if (this.generation === generation) this.stop();
+        }, capMs);
       }
     } catch (err) {
       console.warn("[AudioManager] erro ao reproduzir:", err);
@@ -99,28 +167,23 @@ export class AudioManager {
 
   stop(): void {
     this.clearStopTimer();
-    const audio = this.current;
-    if (audio && this.timeUpdateHandler) {
-      audio.removeEventListener("timeupdate", this.timeUpdateHandler);
-    }
-    this.timeUpdateHandler = null;
-    this.playGeneration += 1;
-    if (audio) {
-      try {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.volume = 0;
-      } catch {
-        // ignore teardown errors
-      }
-      this.current = null;
-    }
+    this.clearPollTimer();
+    this.generation += 1;
+    this.current = null;
+    killAllLive();
   }
 
   private clearStopTimer(): void {
     if (this.stopTimer) {
       clearTimeout(this.stopTimer);
       this.stopTimer = null;
+    }
+  }
+
+  private clearPollTimer(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
     }
   }
 }

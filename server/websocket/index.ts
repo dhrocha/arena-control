@@ -45,6 +45,8 @@ export function setupWebSocket(server: Server, engine: MatchEngine): WebSocketSe
   });
   eventBus.on("EFFECT_CANCEL", () => {
     broadcast({ type: "EFFECT_CANCEL", payload: {}, ts: Date.now() });
+    // Keep clients in sync (activeEffect null) and give them another chance to stop audio.
+    syncAll();
   });
 
   wss.on("connection", (ws) => {

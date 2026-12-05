@@ -115,6 +115,9 @@ export function useArenaSocket(options: UseArenaSocketOptions) {
             case "STATE_SYNC":
               setState(msg.payload);
               setLastEffect(msg.payload.activeEffect);
+              if (!msg.payload.activeEffect) {
+                audioManager.stop();
+              }
               break;
             case "EFFECT_TRIGGER":
               setLastEffect(msg.payload);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   formatCountdownMs,
   getPeladaGameRemainingMs,
@@ -56,7 +56,7 @@ function useNow(tickMs = 250): number {
 export function ArenaPage() {
   const { connected, state, lastEffect, send } = useArenaSocket({ role: "arena" });
   const [ready, setReady] = useState(false);
-  const [playedKey, setPlayedKey] = useState<string | null>(null);
+  const playedKeyRef = useRef<string | null>(null);
   const clock = useLocalClock();
   const now = useNow();
 
@@ -76,25 +76,41 @@ export function ArenaPage() {
 
   useEffect(() => {
     if (!ready || state?.overlayVideo) {
+      playedKeyRef.current = null;
       audioManager.stop();
       return;
     }
     if (!lastEffect) {
+      playedKeyRef.current = null;
       audioManager.stop();
       return;
     }
-    const key = `${lastEffect.type}-${lastEffect.startedAt}`;
-    if (key === playedKey) return;
-    setPlayedKey(key);
-    // Cap to remaining effect time so audio ends exactly with the art
-    // (even if the file is longer or the client joined mid-effect).
-    const remainingMs = Math.max(0, lastEffect.duration - (Date.now() - lastEffect.startedAt));
-    if (!lastEffect.sound || remainingMs <= 0) {
+
+    const durationMs = Number(lastEffect.duration);
+    const startedAt = Number(lastEffect.startedAt);
+    const endsAt = startedAt + durationMs;
+    const remainingMs = Math.max(0, endsAt - Date.now());
+    const key = `${lastEffect.type}-${startedAt}`;
+
+    // Always arm a hard stop at effect end — even if this key already played
+    // (covers HMR / missed EFFECT_CANCEL while art already left).
+    const hardStop = window.setTimeout(() => {
       audioManager.stop();
-      return;
+    }, remainingMs + 30);
+
+    if (key !== playedKeyRef.current) {
+      playedKeyRef.current = key;
+      if (!lastEffect.sound || !Number.isFinite(durationMs) || remainingMs <= 0) {
+        audioManager.stop();
+      } else {
+        audioManager.play(lastEffect.sound, remainingMs);
+      }
     }
-    audioManager.play(lastEffect.sound, remainingMs);
-  }, [lastEffect, ready, playedKey, state?.overlayVideo]);
+
+    return () => {
+      window.clearTimeout(hardStop);
+    };
+  }, [lastEffect, ready, state?.overlayVideo]);
 
   const match = state?.match ?? null;
   const pelada = state?.peladaSession ?? null;
