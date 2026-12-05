@@ -486,15 +486,22 @@ export class MatchEngine {
         awayTeamId: match.awayTeamId,
       },
     });
-    this.arenaView = "scoreboard";
+    // Finished matches drop out of getActiveMatch() — after the end effect, return to sponsor idle.
+    this.stopSponsorCarousel();
     if (match.mode === "gameday") {
-      this.triggerEffect("MATCH_END", {
+      const triggered = this.triggerEffect("MATCH_END", {
         homeScore,
         awayScore,
         metadata: { homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId },
       });
+      if (triggered) {
+        this.pendingAfterEffect = () => this.returnToIdleSponsors();
+      } else {
+        this.returnToIdleSponsors();
+      }
     } else {
       this.clearEffect();
+      this.returnToIdleSponsors();
     }
     eventBus.emit("STATE_CHANGED", null);
   }
@@ -782,9 +789,7 @@ export class MatchEngine {
       this.stopPromoVideo(true);
       return;
     }
-    this.arenaView = "idle";
-    this.ensureIdleSponsorCarousel();
-    eventBus.emit("STATE_CHANGED", null);
+    this.returnToIdleSponsors();
   }
 
   showSponsors(): void {
@@ -926,8 +931,13 @@ export class MatchEngine {
       } else {
         this.activeEffect = null;
         eventBus.emit("EFFECT_CANCEL", null);
-        this.arenaView = "scoreboard";
-        eventBus.emit("STATE_CHANGED", null);
+        // No live match → sponsor carousel; otherwise stay on scoreboard.
+        if (!this.db.getActiveMatch()) {
+          this.returnToIdleSponsors();
+        } else {
+          this.arenaView = "scoreboard";
+          eventBus.emit("STATE_CHANGED", null);
+        }
       }
     }, duration);
 
@@ -1068,6 +1078,14 @@ export class MatchEngine {
       return;
     }
     this.ensureIdleSponsorCarousel();
+  }
+
+  /** After a match ends (or LIMPAR): show idle sponsor carousel instead of the legacy name screen. */
+  private returnToIdleSponsors(): void {
+    this.stopSponsorCarousel();
+    this.arenaView = "idle";
+    this.ensureIdleSponsorCarousel();
+    eventBus.emit("STATE_CHANGED", null);
   }
 
   private ensureIdleSponsorCarousel(): void {
@@ -1324,6 +1342,7 @@ export class MatchEngine {
       });
     }
 
+    const isMatchEnd = result.outcome === "MATCH_END";
     if (match.mode === "gameday") {
       let hints = [...result.effects];
       if (!result.state.config.pointSoundEnabled) {
@@ -1331,8 +1350,7 @@ export class MatchEngine {
       }
       const strongest = hints[hints.length - 1];
       if (strongest) {
-        const isMatchEnd = result.outcome === "MATCH_END";
-        this.triggerEffect(EFFECT_HINT_MAP[strongest], {
+        const triggered = this.triggerEffect(EFFECT_HINT_MAP[strongest], {
           teamId: result.scoringTeamId,
           playerId: input.playerId,
           homeScore: isMatchEnd ? result.state.homeSetsWon : scores.homeScore,
@@ -1350,7 +1368,21 @@ export class MatchEngine {
               .map((s) => ({ home: s.homeScore, away: s.awayScore, number: s.number })),
           },
         });
+        if (isMatchEnd) {
+          if (triggered) {
+            this.pendingAfterEffect = () => this.returnToIdleSponsors();
+          } else {
+            this.returnToIdleSponsors();
+            return;
+          }
+        }
+      } else if (isMatchEnd) {
+        this.returnToIdleSponsors();
+        return;
       }
+    } else if (isMatchEnd) {
+      this.returnToIdleSponsors();
+      return;
     }
 
     this.arenaView = "scoreboard";

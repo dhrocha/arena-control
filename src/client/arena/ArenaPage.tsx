@@ -151,12 +151,13 @@ export function ArenaPage() {
     arenaView === "scoreboard" &&
     !isTimeout &&
     !showSponsorCarousel;
+  // Legacy name/clock screen only when idle with no sponsor carousel (no idle sponsors configured).
   const showIdle =
     !showPelada &&
     !lastEffect &&
     !showSponsorCarousel &&
     !showTimeoutSplit &&
-    (arenaView === "idle" || !match);
+    arenaView === "idle";
 
   const timeoutTeam =
     isTimeout && volley?.timeoutTeamId
