@@ -21,7 +21,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 APP_DIR="${APP_DIR:-$REPO_ROOT}"
 BRANCH="${BRANCH:-main}"
-PORT="${PORT:-3000}"
+# PORT resolvido depois (CLI > .env > 3000) — não fixar 3000 aqui.
 SERVICE="${SERVICE:-arena-control}"
 LOG_DIR="${LOG_DIR:-$APP_DIR/data/logs}"
 PID_FILE="${PID_FILE:-$APP_DIR/data/arena-control.pid}"
@@ -57,6 +57,25 @@ open_arena_kiosk() {
 
 cd "$APP_DIR"
 
+# Resolve PORT cedo para o banner (CLI > .env > 3000)
+PASSED_PORT="${PORT:-}"
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
+if [[ -n "$PASSED_PORT" ]]; then
+  PORT="$PASSED_PORT"
+fi
+PORT="${PORT:-3000}"
+if ! [[ "$PORT" =~ ^[0-9]+$ ]]; then
+  echo "AVISO: PORT inválido no .env — usando 3000"
+  PORT=3000
+fi
+export PORT
+export NODE_ENV=production
+
 echo "═══════════════════════════════════════"
 echo "  Arena Control — update & start"
 echo "  Dir:    $APP_DIR"
@@ -76,16 +95,24 @@ if [[ "${SKIP_GIT:-0}" != "1" ]]; then
   git pull --ff-only origin "$BRANCH"
 fi
 
-export NODE_ENV=production
-export PORT
-
-# Carrega .env se existir (PORT, ARENA_ADVERTISE_PHONE, etc.)
-if [[ -f .env ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
-fi
+wait_for_listen() {
+  local url="http://127.0.0.1:${PORT}/api/health"
+  local i
+  echo "→ Conferindo se a porta ${PORT} está aceitando conexões…"
+  for i in $(seq 0 29); do
+    if command -v curl >/dev/null 2>&1; then
+      if curl -fsS --connect-timeout 1 --max-time 2 "$url" >/dev/null 2>&1; then
+        echo "→ Servidor respondendo em ${url}"
+        return 0
+      fi
+    elif (echo >/dev/tcp/127.0.0.1/"$PORT") >/dev/null 2>&1; then
+      echo "→ Porta ${PORT} aberta (TCP)"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
 
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
@@ -152,9 +179,12 @@ if systemctl list-unit-files "${SERVICE}.service" &>/dev/null \
   sudo systemctl restart "$SERVICE"
   sudo systemctl --no-pager --full status "$SERVICE" | head -20 || true
   echo "OK — serviço systemd reiniciado. Migrações do banco aplicam na subida."
+  if ! wait_for_listen; then
+    echo "ERRO: serviço reiniciou mas a porta ${PORT} não responde." >&2
+    echo "       sudo journalctl -u ${SERVICE} -n 40 --no-pager" >&2
+    exit 1
+  fi
   install_mint_autostart
-  # Dá tempo do Node/tsx bindar a porta antes do kiosk começar a probe
-  sleep 2
   open_arena_kiosk
   exit 0
 fi
@@ -167,8 +197,15 @@ LOG_FILE="$LOG_DIR/arena-$(date +%Y%m%d).log"
 echo "→ Log: $LOG_FILE"
 nohup npm start >>"$LOG_FILE" 2>&1 &
 echo $! >"$PID_FILE"
-# tsx/node pode demorar alguns segundos para escutar
-sleep 4
+
+if ! wait_for_listen; then
+  echo "ERRO: processo iniciou mas nada escuta na porta ${PORT}." >&2
+  echo "------- últimas linhas do log -------" >&2
+  tail -n 40 "$LOG_FILE" >&2 || true
+  echo "------------------------------------" >&2
+  exit 1
+fi
+
 if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   echo "OK — servidor rodando PID $(cat "$PID_FILE") na porta $PORT"
   echo "    Arena TV: http://$(hostname -I 2>/dev/null | awk '{print $1}'):${PORT}/arena"
@@ -176,5 +213,6 @@ if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   open_arena_kiosk
 else
   echo "ERRO: processo não ficou ativo. Veja $LOG_FILE" >&2
+  tail -n 40 "$LOG_FILE" >&2 || true
   exit 1
 fi
