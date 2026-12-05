@@ -43,9 +43,35 @@ chmod +x "$AUTOSTART_WRAPPER" "${SCRIPT_DIR}/start-arena-session.sh" \
 rm -f "${AUTOSTART_DIR}/arena-control-kiosk.desktop" 2>/dev/null || true
 
 ENV_FILE="${SCRIPT_DIR}/.arena-autostart.env"
+
+# Resolve Node 24 AGORA (no terminal do usuário) e grava caminhos absolutos
+# para o systemd/autostart não depender de achar o nvm de novo.
+RESOLVED_NVM=""
+RESOLVED_NODE=""
+RESOLVED_NPM=""
+RESOLVED_BIN=""
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/ensure-node24.sh"
+export APP_DIR
+if ensure_node24; then
+  RESOLVED_NVM="${NVM_DIR:-}"
+  RESOLVED_NODE="${ARENA_NODE:-$(command -v node)}"
+  RESOLVED_NPM="${ARENA_NPM:-$(command -v npm)}"
+  RESOLVED_BIN="${ARENA_NODE_BIN_DIR:-$(dirname "$RESOLVED_NODE")}"
+  echo "→ Node fixado para autostart: $RESOLVED_NODE"
+else
+  echo "AVISO: Node 24 não resolvido agora. O login pode falhar até você rodar:"
+  echo "         source ~/.nvm/nvm.sh && nvm install 24 && nvm alias default 24"
+  echo "         e este install de novo."
+fi
+
 cat >"$ENV_FILE" <<EOF
 APP_DIR=${APP_DIR}
 PORT=${PORT}
+NVM_DIR=${RESOLVED_NVM}
+ARENA_NODE=${RESOLVED_NODE}
+ARENA_NPM=${RESOLVED_NPM}
+ARENA_NODE_BIN_DIR=${RESOLVED_BIN}
 EOF
 
 # .desktop — Exec simples com bash absoluto
