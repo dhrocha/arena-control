@@ -18,8 +18,6 @@ type Screen =
   | "pin"
   | "home"
   | "new-match"
-  | "pick-scorer"
-  | "pick-point-player"
   | "mvp"
   | "mvp-players"
   | "teams"
@@ -47,7 +45,6 @@ export function ControlPage() {
   const [pin, setPin] = useState(savedPin);
   const [enabled, setEnabled] = useState(Boolean(savedPin));
   const [screen, setScreen] = useState<Screen>(savedPin ? "home" : "pin");
-  const [goalTeamId, setGoalTeamId] = useState<string | null>(null);
   const [mvpTeamId, setMvpTeamId] = useState<string | null>(null);
   const [mvpManualName, setMvpManualName] = useState("");
   const [editingTeam, setEditingTeam] = useState<Team | null>(null);
@@ -154,84 +151,6 @@ export function ControlPage() {
         }}
         onTeams={() => setScreen("teams")}
       />
-    );
-  }
-
-  if (screen === "pick-point-player" && goalTeamId && match) {
-    const players = (state?.players ?? []).filter((p) => p.teamId === goalTeamId && p.active);
-    const team = state?.teams.find((t) => t.id === goalTeamId);
-    return (
-      <div className="ctrl-root">
-        <header className="ctrl-top">
-          <button type="button" className="btn-ghost" onClick={() => setScreen("home")}>
-            ←
-          </button>
-          <h1>QUEM FEZ O PONTO?</h1>
-          <Conn connected={connected} />
-        </header>
-        <p className="ctrl-hint">{team?.name ?? ""} — opcional</p>
-        <div className="ctrl-list">
-          {players.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="ctrl-player-btn"
-              onClick={() => {
-                safeSend({ type: "ASSIGN_LAST_POINT_PLAYER", payload: { playerId: p.id } });
-                setScreen("home");
-              }}
-            >
-              <span className="num">{p.shirtNumber}</span>
-              <span>{p.nickname || p.name}</span>
-            </button>
-          ))}
-          <button type="button" className="btn-ghost btn-lg" onClick={() => setScreen("home")}>
-            SEM IDENTIFICAR
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (screen === "pick-scorer" && goalTeamId && match) {
-    const players = (state?.players ?? []).filter((p) => p.teamId === goalTeamId && p.active);
-    const team = state?.teams.find((t) => t.id === goalTeamId);
-    return (
-      <div className="ctrl-root">
-        <header className="ctrl-top">
-          <button type="button" className="btn-ghost" onClick={() => setScreen("home")}>
-            ←
-          </button>
-          <h1>{team?.name ?? "GOL"}</h1>
-          <Conn connected={connected} />
-        </header>
-        <div className="ctrl-list">
-          {players.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="ctrl-player-btn"
-              onClick={() => {
-                safeSend({ type: "GOAL", payload: { teamId: goalTeamId, playerId: p.id } });
-                setScreen("home");
-              }}
-            >
-              <span className="num">{p.shirtNumber}</span>
-              <span>{p.nickname || p.name}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            className="btn-ghost btn-lg"
-            onClick={() => {
-              safeSend({ type: "GOAL", payload: { teamId: goalTeamId } });
-              setScreen("home");
-            }}
-          >
-            GOL SEM JOGADOR
-          </button>
-        </div>
-      </div>
     );
   }
 
@@ -532,22 +451,14 @@ export function ControlPage() {
                         <button
                           type="button"
                           style={{ background: home.primaryColor, color: home.secondaryColor }}
-                          onClick={() => {
-                            if (!safeSend({ type: "REGISTER_POINT", payload: { teamId: home.id } })) return;
-                            setGoalTeamId(home.id);
-                            setScreen("pick-point-player");
-                          }}
+                          onClick={() => safeSend({ type: "REGISTER_POINT", payload: { teamId: home.id } })}
                         >
                           + PONTO {home.shortName}
                         </button>
                         <button
                           type="button"
                           style={{ background: away.primaryColor, color: away.secondaryColor }}
-                          onClick={() => {
-                            if (!safeSend({ type: "REGISTER_POINT", payload: { teamId: away.id } })) return;
-                            setGoalTeamId(away.id);
-                            setScreen("pick-point-player");
-                          }}
+                          onClick={() => safeSend({ type: "REGISTER_POINT", payload: { teamId: away.id } })}
                         >
                           + PONTO {away.shortName}
                         </button>
@@ -629,20 +540,14 @@ export function ControlPage() {
                   <button
                     type="button"
                     style={{ background: home.primaryColor, color: home.secondaryColor }}
-                    onClick={() => {
-                      setGoalTeamId(home.id);
-                      setScreen("pick-scorer");
-                    }}
+                    onClick={() => safeSend({ type: "GOAL", payload: { teamId: home.id } })}
                   >
                     GOL {home.shortName}
                   </button>
                   <button
                     type="button"
                     style={{ background: away.primaryColor, color: away.secondaryColor }}
-                    onClick={() => {
-                      setGoalTeamId(away.id);
-                      setScreen("pick-scorer");
-                    }}
+                    onClick={() => safeSend({ type: "GOAL", payload: { teamId: away.id } })}
                   >
                     GOL {away.shortName}
                   </button>
