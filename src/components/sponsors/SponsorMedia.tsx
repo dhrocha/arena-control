@@ -5,6 +5,8 @@ interface Props {
   className?: string;
   /** image = “apresentado por”; video = carousel when videoUrl exists. */
   prefer?: "image" | "video";
+  /** Force a still URL (extra carousel image); skips video. */
+  forceImageUrl?: string | null;
   /** When true (carousel video), play once and notify on end. */
   playOnce?: boolean;
   onVideoEnded?: () => void;
@@ -15,9 +17,19 @@ export function SponsorMedia({
   sponsor,
   className,
   prefer = "image",
+  forceImageUrl = null,
   playOnce = false,
   onVideoEnded,
 }: Props) {
+  if (forceImageUrl) {
+    return (
+      <img
+        className={`sponsor-media ${className ?? ""}`}
+        src={forceImageUrl}
+        alt={sponsor?.name ?? ""}
+      />
+    );
+  }
   const useVideo = prefer === "video" && Boolean(sponsor?.videoUrl);
   const videoSrc = useVideo ? sponsor!.videoUrl! : null;
   const imageSrc = sponsor?.mediaUrl ?? null;

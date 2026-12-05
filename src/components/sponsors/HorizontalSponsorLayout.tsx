@@ -19,6 +19,8 @@ interface Props {
   mode?: "idle" | "halftime" | "manual";
   /** Prefer video media when available (carousel). */
   preferVideo?: boolean;
+  /** Force a still URL (extra carousel image); skips video. */
+  forceImageUrl?: string | null;
   /** Play carousel video once; call when clip ends. */
   onSponsorVideoEnded?: (sponsorId: string) => void;
 }
@@ -69,10 +71,13 @@ export function HorizontalSponsorLayout({
   bottomStrip,
   mode = "idle",
   preferVideo = false,
+  forceImageUrl = null,
   onSponsorVideoEnded,
 }: Props) {
   const dense = Boolean(bottomStrip.cells?.length);
-  const playOnce = Boolean(preferVideo && sponsor?.videoUrl && onSponsorVideoEnded);
+  const playOnce = Boolean(
+    !forceImageUrl && preferVideo && sponsor?.videoUrl && onSponsorVideoEnded
+  );
   return (
     <div className={`sponsor-h-layout mode-${mode}`}>
       {topStrip && (
@@ -84,6 +89,7 @@ export function HorizontalSponsorLayout({
         <SponsorMedia
           sponsor={sponsor}
           prefer={preferVideo ? "video" : "image"}
+          forceImageUrl={forceImageUrl}
           playOnce={playOnce}
           onVideoEnded={() => {
             if (sponsor?.id) onSponsorVideoEnded?.(sponsor.id);

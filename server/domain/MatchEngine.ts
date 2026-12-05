@@ -764,8 +764,12 @@ export class MatchEngine {
   onSponsorVideoEnded(sponsorId: string): void {
     if (this.overlayVideo) return;
     if (this.sponsorDisplay) {
-      const currentId = this.sponsorDisplay.playlist[this.sponsorDisplay.index];
-      if (currentId === sponsorId && this.sponsorDisplay.waitForVideo) {
+      const current = this.sponsorDisplay.playlist[this.sponsorDisplay.index];
+      if (
+        current?.sponsorId === sponsorId &&
+        !current.imageUrl &&
+        this.sponsorDisplay.waitForVideo
+      ) {
         this.advanceSponsorCarousel();
         return;
       }
@@ -956,9 +960,9 @@ export class MatchEngine {
             : "scoreboard";
 
     const playlist = buildPriorityPlaylist(candidates);
-    const firstId = playlist[0];
-    const waitForVideo = this.sponsorHasVideo(firstId);
-    const itemDurationMs = this.durationForCarouselItem(mode, candidates, firstId);
+    const first = playlist[0];
+    const waitForVideo = this.carouselItemWaitForVideo(first);
+    const itemDurationMs = this.durationForCarouselItem(mode, candidates, first);
     this.clearSponsorTimer();
     this.pausedCarouselRemainingMs = null;
     this.sponsorDisplay = {
@@ -985,10 +989,13 @@ export class MatchEngine {
   private durationForCarouselItem(
     mode: SponsorCarouselMode,
     candidates: Sponsor[],
-    sponsorId: string | undefined
+    item: { sponsorId: string; imageUrl: string | null } | undefined
   ): number {
-    const sponsor = candidates.find((s) => s.id === sponsorId) ?? (sponsorId ? this.db.getSponsor(sponsorId) : null);
-    if (sponsor?.videoUrl) return VIDEO_FALLBACK_MS;
+    const sponsorId = item?.sponsorId;
+    const sponsor =
+      candidates.find((s) => s.id === sponsorId) ?? (sponsorId ? this.db.getSponsor(sponsorId) : null);
+    // Extra stills never wait on video — use tier / halftime duration.
+    if (!item?.imageUrl && sponsor?.videoUrl) return VIDEO_FALLBACK_MS;
     const settings = this.db.getSettings();
     if (mode === "halftime") {
       return Math.max(3, settings.halftimeSponsorSeconds || 30) * 1000;
@@ -997,9 +1004,11 @@ export class MatchEngine {
     return secondsForSponsorTier(settings.sponsorTierSeconds, tier) * 1000;
   }
 
-  private sponsorHasVideo(sponsorId: string | undefined): boolean {
-    if (!sponsorId) return false;
-    return Boolean(this.db.getSponsor(sponsorId)?.videoUrl);
+  private carouselItemWaitForVideo(
+    item: { sponsorId: string; imageUrl: string | null } | undefined
+  ): boolean {
+    if (!item || item.imageUrl) return false;
+    return Boolean(this.db.getSponsor(item.sponsorId)?.videoUrl);
   }
 
   /** Sponsors eligible for a carousel mode (masters weighted later via playlist). */
@@ -1078,14 +1087,14 @@ export class MatchEngine {
           return;
         }
         const playlist = buildPriorityPlaylist(candidates);
-        const firstId = playlist[0];
+        const first = playlist[0];
         this.sponsorDisplay = {
           ...display,
           playlist,
           index: 0,
           itemStartedAt: Date.now(),
-          itemDurationMs: this.durationForCarouselItem(display.mode, candidates, firstId),
-          waitForVideo: this.sponsorHasVideo(firstId),
+          itemDurationMs: this.durationForCarouselItem(display.mode, candidates, first),
+          waitForVideo: this.carouselItemWaitForVideo(first),
         };
         if (!this.overlayVideo) this.scheduleSponsorAdvance();
         eventBus.emit("STATE_CHANGED", null);
@@ -1104,13 +1113,13 @@ export class MatchEngine {
     }
 
     const candidates = this.candidatesForCarousel(display.mode);
-    const nextId = display.playlist[nextIndex];
+    const next = display.playlist[nextIndex];
     this.sponsorDisplay = {
       ...display,
       index: nextIndex,
       itemStartedAt: Date.now(),
-      itemDurationMs: this.durationForCarouselItem(display.mode, candidates, nextId),
-      waitForVideo: this.sponsorHasVideo(nextId),
+      itemDurationMs: this.durationForCarouselItem(display.mode, candidates, next),
+      waitForVideo: this.carouselItemWaitForVideo(next),
     };
     if (!this.overlayVideo) this.scheduleSponsorAdvance();
     eventBus.emit("STATE_CHANGED", null);

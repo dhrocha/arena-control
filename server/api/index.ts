@@ -235,6 +235,7 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
       mediaUrl: body.mediaUrl ?? null,
       mediaType: "image",
       videoUrl: body.videoUrl ?? null,
+      extraImageUrls: Array.isArray(body.extraImageUrls) ? body.extraImageUrls : [],
       tier,
       slots: normalizeSponsorSlots(body.slots),
       enabled,
@@ -301,6 +302,62 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
       res.status(404).json({ error: "Patrocinador não encontrado" });
       return;
     }
+    eventBus.emit("STATE_CHANGED", null);
+    engine.refreshIdleSponsors();
+    res.json(sponsor);
+  });
+
+  /** Append an extra still for the carousel (same tier role as the sponsor). */
+  api.post("/sponsors/:id/extra-images", mediaUpload.single("media"), (req, res) => {
+    if (!req.file) {
+      res.status(400).json({ error: "Arquivo ausente" });
+      return;
+    }
+    const existing = db.getSponsor(req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: "Patrocinador não encontrado" });
+      return;
+    }
+    const kind = detectMediaType(req.file.filename, req.file.mimetype, req.file.originalname);
+    if (kind === "video") {
+      res.status(400).json({ error: "Imagens extras aceitam apenas imagem (não vídeo)" });
+      return;
+    }
+    const url = `/uploads/${req.file.filename}`;
+    if (!existing.mediaUrl) {
+      const sponsor = db.updateSponsor(req.params.id, { mediaUrl: url, mediaType: "image" });
+      eventBus.emit("STATE_CHANGED", null);
+      engine.refreshIdleSponsors();
+      res.json(sponsor);
+      return;
+    }
+    if (url === existing.mediaUrl || existing.extraImageUrls.includes(url)) {
+      res.status(400).json({ error: "Esta imagem já está cadastrada" });
+      return;
+    }
+    const sponsor = db.updateSponsor(req.params.id, {
+      extraImageUrls: [...existing.extraImageUrls, url],
+    });
+    eventBus.emit("STATE_CHANGED", null);
+    engine.refreshIdleSponsors();
+    res.json(sponsor);
+  });
+
+  api.delete("/sponsors/:id/extra-images", (req, res) => {
+    const existing = db.getSponsor(req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: "Patrocinador não encontrado" });
+      return;
+    }
+    const body = req.body as { url?: string };
+    const url = typeof body?.url === "string" ? body.url.trim() : "";
+    if (!url) {
+      res.status(400).json({ error: "Informe a URL da imagem a remover" });
+      return;
+    }
+    const sponsor = db.updateSponsor(req.params.id, {
+      extraImageUrls: existing.extraImageUrls.filter((u) => u !== url),
+    });
     eventBus.emit("STATE_CHANGED", null);
     engine.refreshIdleSponsors();
     res.json(sponsor);

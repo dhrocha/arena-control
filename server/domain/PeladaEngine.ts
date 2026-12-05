@@ -1,4 +1,8 @@
-import type { EffectPayload, PeladaSession, Sponsor } from "../../shared/types/index.ts";
+import type {
+  EffectPayload,
+  PeladaSession,
+  SponsorCarouselItem,
+} from "../../shared/types/index.ts";
 import { buildPriorityPlaylist, sponsorsForSlot } from "../../shared/sponsors/playlist.ts";
 import type { ArenaDatabase } from "../db/database.ts";
 import { eventBus } from "./EventBus.ts";
@@ -22,11 +26,11 @@ export class PeladaEngine {
   private playedMsTotal = 0;
   private lastAdIndex = 0;
   /** Playlist for lobby/pause/between sponsor rotation. */
-  private idlePlaylist: string[] = [];
+  private idlePlaylist: SponsorCarouselItem[] = [];
   private idlePlaylistIndex = 0;
   private idleSponsorSince = 0;
   /** Sequential playlist for in-game 60s ads. */
-  private adPlaylist: string[] = [];
+  private adPlaylist: SponsorCarouselItem[] = [];
   private adPlaylistIndex = 0;
 
   constructor(
@@ -111,6 +115,7 @@ export class PeladaEngine {
       playedSinceAdMs: 0,
       ad: null,
       masterSponsorId: null,
+      masterSponsorImageUrl: null,
     };
     this.startIdleSponsorRotation();
 
@@ -177,6 +182,7 @@ export class PeladaEngine {
     session.phase = "playing";
     session.gameStartedAt = Date.now();
     session.masterSponsorId = null;
+    session.masterSponsorImageUrl = null;
     this.ensureTick();
     eventBus.emit("STATE_CHANGED", null);
   }
@@ -201,6 +207,7 @@ export class PeladaEngine {
     session.phase = "playing";
     session.gameStartedAt = Date.now();
     session.masterSponsorId = null;
+    session.masterSponsorImageUrl = null;
     this.ensureTick();
     eventBus.emit("STATE_CHANGED", null);
   }
@@ -334,10 +341,16 @@ export class PeladaEngine {
 
       if (adIndex > this.lastAdIndex && !this.session.ad) {
         this.lastAdIndex = adIndex;
-        const sponsor = this.nextAdSponsor();
-        if (sponsor) {
-          const duration = sponsor.videoUrl ? VIDEO_FALLBACK_MS : AD_DURATION_MS;
-          this.session.ad = { sponsorId: sponsor.id, endsAt: now + duration };
+        const item = this.nextAdItem();
+        if (item) {
+          const sponsor = this.db.listSponsors().find((s) => s.id === item.sponsorId);
+          const duration =
+            !item.imageUrl && sponsor?.videoUrl ? VIDEO_FALLBACK_MS : AD_DURATION_MS;
+          this.session.ad = {
+            sponsorId: item.sponsorId,
+            imageUrl: item.imageUrl,
+            endsAt: now + duration,
+          };
           eventBus.emit("STATE_CHANGED", null);
         }
       }
@@ -368,12 +381,18 @@ export class PeladaEngine {
     eventBus.emit("STATE_CHANGED", null);
   }
 
+  private applyIdleItem(item: SponsorCarouselItem | undefined): void {
+    if (!this.session) return;
+    this.session.masterSponsorId = item?.sponsorId ?? null;
+    this.session.masterSponsorImageUrl = item?.imageUrl ?? null;
+  }
+
   private startIdleSponsorRotation(): void {
     if (!this.session) return;
     this.idlePlaylist = this.buildSponsorPlaylist();
     this.idlePlaylistIndex = 0;
     this.idleSponsorSince = Date.now();
-    this.session.masterSponsorId = this.idlePlaylist[0] ?? null;
+    this.applyIdleItem(this.idlePlaylist[0]);
   }
 
   private advanceIdleSponsorRotation(now: number): void {
@@ -387,17 +406,21 @@ export class PeladaEngine {
     }
     if (this.idlePlaylist.length === 1) {
       const only = this.idlePlaylist[0]!;
-      if (this.session.masterSponsorId !== only) {
-        this.session.masterSponsorId = only;
+      if (
+        this.session.masterSponsorId !== only.sponsorId ||
+        this.session.masterSponsorImageUrl !== only.imageUrl
+      ) {
+        this.applyIdleItem(only);
         eventBus.emit("STATE_CHANGED", null);
       }
       return;
     }
-    const currentId = this.idlePlaylist[this.idlePlaylistIndex];
-    const current = currentId
-      ? this.db.listSponsors().find((s) => s.id === currentId)
+    const currentItem = this.idlePlaylist[this.idlePlaylistIndex];
+    const current = currentItem
+      ? this.db.listSponsors().find((s) => s.id === currentItem.sponsorId)
       : null;
-    const waitMs = current?.videoUrl ? VIDEO_FALLBACK_MS : IDLE_SPONSOR_ROTATE_MS;
+    const waitMs =
+      !currentItem?.imageUrl && current?.videoUrl ? VIDEO_FALLBACK_MS : IDLE_SPONSOR_ROTATE_MS;
     if (now - this.idleSponsorSince < waitMs) return;
 
     this.stepIdleSponsor(now);
@@ -406,14 +429,14 @@ export class PeladaEngine {
   /** Advance idle/ad when Arena reports video ended. */
   onSponsorMediaEnded(sponsorId: string): void {
     if (!this.session) return;
-    if (this.session.ad?.sponsorId === sponsorId) {
+    if (this.session.ad?.sponsorId === sponsorId && !this.session.ad.imageUrl) {
       this.session.ad = null;
       eventBus.emit("STATE_CHANGED", null);
       return;
     }
     const { phase } = this.session;
     if (phase !== "lobby" && phase !== "paused" && phase !== "between_games") return;
-    if (this.session.masterSponsorId !== sponsorId) return;
+    if (this.session.masterSponsorId !== sponsorId || this.session.masterSponsorImageUrl) return;
     const current = this.db.listSponsors().find((s) => s.id === sponsorId);
     if (!current?.videoUrl) return;
     this.stepIdleSponsor(Date.now());
@@ -423,11 +446,11 @@ export class PeladaEngine {
     if (!this.session || this.idlePlaylist.length === 0) return;
     this.idlePlaylistIndex = (this.idlePlaylistIndex + 1) % this.idlePlaylist.length;
     this.idleSponsorSince = now;
-    this.session.masterSponsorId = this.idlePlaylist[this.idlePlaylistIndex] ?? null;
+    this.applyIdleItem(this.idlePlaylist[this.idlePlaylistIndex]);
     eventBus.emit("STATE_CHANGED", null);
   }
 
-  private buildSponsorPlaylist(): string[] {
+  private buildSponsorPlaylist(): SponsorCarouselItem[] {
     const idle = sponsorsForSlot(this.db.listSponsors(), "idle");
     const manual = sponsorsForSlot(this.db.listSponsors(), "manual");
     const all = this.db.listSponsors().filter((s) => s.enabled && s.mediaUrl);
@@ -435,15 +458,15 @@ export class PeladaEngine {
     return buildPriorityPlaylist(pool);
   }
 
-  private nextAdSponsor(): Sponsor | null {
+  private nextAdItem(): SponsorCarouselItem | null {
     if (this.adPlaylist.length === 0) {
       this.adPlaylist = this.buildSponsorPlaylist();
       this.adPlaylistIndex = 0;
     }
     if (this.adPlaylist.length === 0) return null;
-    const id = this.adPlaylist[this.adPlaylistIndex % this.adPlaylist.length]!;
+    const item = this.adPlaylist[this.adPlaylistIndex % this.adPlaylist.length]!;
     this.adPlaylistIndex += 1;
-    return this.db.listSponsors().find((s) => s.id === id) ?? null;
+    return item;
   }
 
   private emitBuzzer(): void {

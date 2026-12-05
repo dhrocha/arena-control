@@ -410,11 +410,15 @@ export function SponsorsPage() {
                     ))}
                   </div>
                   <p className="sponsors-media-hint">
-                    Imagem: {s.mediaUrl ? "ok" : "—"}.{s.tier === "master" ? " (obrigatória no master)" : ""} Vídeo
-                    carrossel: {s.videoUrl ? "ok" : "—"}
+                    Imagem principal: {s.mediaUrl ? "ok" : "—"}.
+                    {s.tier === "master" ? " (obrigatória no master)" : ""} Vídeo carrossel:{" "}
+                    {s.videoUrl ? "ok" : "—"}
+                    {(s.extraImageUrls ?? []).length
+                      ? ` · ${s.extraImageUrls.length} imagem(ns) extra(s) no carrossel`
+                      : ""}
                   </p>
                   <label className="file-btn btn-ghost">
-                    Enviar imagem
+                    Enviar imagem principal
                     <input
                       type="file"
                       accept="image/*"
@@ -434,11 +438,69 @@ export function SponsorsPage() {
                           setErr(body?.error ?? "Falha no upload");
                           return;
                         }
-                        setMsg(`Imagem de "${s.name}" atualizada.`);
+                        setMsg(`Imagem principal de "${s.name}" atualizada.`);
                         await reload();
                       }}
                     />
                   </label>
+                  <label className="file-btn btn-ghost">
+                    {s.tier === "master" ? "Adicionar imagem ao carrossel" : "Adicionar imagem extra"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        setErr(null);
+                        const fd = new FormData();
+                        fd.append("media", file);
+                        const res = await fetch(`/api/sponsors/${s.id}/extra-images`, {
+                          method: "POST",
+                          body: fd,
+                        });
+                        if (!res.ok) {
+                          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+                          setErr(body?.error ?? "Falha no upload da imagem extra");
+                          return;
+                        }
+                        setMsg(`Imagem extra de "${s.name}" adicionada ao carrossel.`);
+                        await reload();
+                      }}
+                    />
+                  </label>
+                  {(s.extraImageUrls ?? []).length > 0 && (
+                    <div className="sponsors-extra-gallery">
+                      {s.extraImageUrls.map((url) => (
+                        <div key={url} className="sponsors-extra-item">
+                          <img src={url} alt="" />
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            onClick={async () => {
+                              const res = await fetch(`/api/sponsors/${s.id}/extra-images`, {
+                                method: "DELETE",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ url }),
+                              });
+                              if (!res.ok) {
+                                const body = (await res.json().catch(() => null)) as {
+                                  error?: string;
+                                } | null;
+                                setErr(body?.error ?? "Falha ao remover imagem");
+                                return;
+                              }
+                              setMsg("Imagem extra removida.");
+                              await reload();
+                            }}
+                          >
+                            Remover
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <label className="file-btn btn-ghost">
                     Enviar vídeo (carrossel)
                     <input

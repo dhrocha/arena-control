@@ -1,4 +1,4 @@
-import type { Sponsor, SponsorSlot, SponsorTier } from "../types/index.ts";
+import type { Sponsor, SponsorCarouselItem, SponsorSlot, SponsorTier } from "../types/index.ts";
 
 /** Display / pick priority: Master → Oficial → Parceiro → Amigo. */
 export const SPONSOR_TIER_ORDER: SponsorTier[] = [
@@ -66,21 +66,51 @@ function shuffleInPlace<T>(items: T[]): T[] {
   return items;
 }
 
+/** Normalize / dedupe extra carousel stills. */
+export function normalizeExtraImageUrls(value: unknown, primaryUrl?: string | null): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== "string") continue;
+    const url = raw.trim();
+    if (!url || url === primaryUrl || seen.has(url)) continue;
+    seen.add(url);
+    out.push(url);
+  }
+  return out;
+}
+
+/**
+ * Expand one sponsor into carousel beats: primary (image or video), then each extra still.
+ * Extra images keep the same tier priority / duration as the sponsor.
+ */
+export function expandSponsorCarouselItems(sponsor: Sponsor): SponsorCarouselItem[] {
+  const items: SponsorCarouselItem[] = [];
+  if (sponsor.mediaUrl || sponsor.videoUrl) {
+    items.push({ sponsorId: sponsor.id, imageUrl: null });
+  }
+  for (const url of normalizeExtraImageUrls(sponsor.extraImageUrls, sponsor.mediaUrl)) {
+    items.push({ sponsorId: sponsor.id, imageUrl: url });
+  }
+  return items;
+}
+
 /**
  * Playlist ordered by tier priority (Master first … Amigo last).
- * Within each tier, sponsors are shuffled.
+ * Within each tier, sponsors are shuffled; each expands to primary + extra images.
  */
-export function buildPriorityPlaylist(sponsors: Sponsor[]): string[] {
-  const playlist: string[] = [];
+export function buildPriorityPlaylist(sponsors: Sponsor[]): SponsorCarouselItem[] {
+  const playlist: SponsorCarouselItem[] = [];
   for (const tier of SPONSOR_TIER_ORDER) {
     const group = shuffleInPlace(sponsors.filter((s) => s.tier === tier).slice());
-    for (const s of group) playlist.push(s.id);
+    for (const s of group) playlist.push(...expandSponsorCarouselItems(s));
   }
   return playlist;
 }
 
 /** @deprecated Use buildPriorityPlaylist — kept for callers that still import the old name. */
-export function buildWeightedPlaylist(sponsors: Sponsor[]): string[] {
+export function buildWeightedPlaylist(sponsors: Sponsor[]): SponsorCarouselItem[] {
   return buildPriorityPlaylist(sponsors);
 }
 

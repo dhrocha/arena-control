@@ -33,6 +33,8 @@ export interface PeladaBooking {
 
 export interface PeladaAdState {
   sponsorId: string;
+  /** Extra still for this ad beat; null = sponsor primary media. */
+  imageUrl: string | null;
   endsAt: number;
 }
 
@@ -56,6 +58,8 @@ export interface PeladaSession {
   ad: PeladaAdState | null;
   /** Sponsor currently shown during lobby / pause / between_games (rotates every 60s). */
   masterSponsorId: string | null;
+  /** Extra still override for the current idle beat; null = sponsor primary media. */
+  masterSponsorImageUrl: string | null;
 }
 
 /** Normalize unknown/legacy sport values to a valid Sport. */
@@ -141,11 +145,26 @@ export interface Sponsor {
   mediaType: SponsorMediaType;
   /** Optional carousel video; duration follows the clip, not tier seconds. */
   videoUrl: string | null;
+  /**
+   * Extra stills for the carousel (same tier duration / priority as this sponsor).
+   * Primary mediaUrl + optional videoUrl remain the first beat.
+   */
+  extraImageUrls: string[];
   tier: SponsorTier;
   slots: SponsorSlot[];
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+/** One beat in the sponsor carousel playlist. */
+export interface SponsorCarouselItem {
+  sponsorId: string;
+  /**
+   * When set, force this still (never video). When null, use sponsor primary
+   * (video if present, else mediaUrl).
+   */
+  imageUrl: string | null;
 }
 
 /** Manual fullscreen promo clip (not part of sponsor carousel). */
@@ -170,7 +189,7 @@ export type SponsorCarouselMode = "idle" | "halftime" | "manual";
 
 export interface SponsorDisplayState {
   mode: SponsorCarouselMode;
-  playlist: string[];
+  playlist: SponsorCarouselItem[];
   index: number;
   itemStartedAt: number;
   itemDurationMs: number;

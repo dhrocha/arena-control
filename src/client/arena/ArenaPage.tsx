@@ -96,13 +96,14 @@ export function ArenaPage() {
   const arenaView = state?.arenaView ?? "scoreboard";
   const sponsorDisplay = state?.sponsorDisplay ?? null;
 
-  const currentSponsorId =
+  const currentCarouselItem =
     sponsorDisplay && sponsorDisplay.playlist.length
       ? sponsorDisplay.playlist[sponsorDisplay.index]
       : null;
-  const currentSponsor = currentSponsorId
-    ? state?.sponsors.find((s) => s.id === currentSponsorId)
+  const currentSponsor = currentCarouselItem
+    ? state?.sponsors.find((s) => s.id === currentCarouselItem.sponsorId)
     : null;
+  const currentForceImageUrl = currentCarouselItem?.imageUrl ?? null;
   const timeoutSponsor = state?.timeoutSponsorId
     ? state.sponsors.find((s) => s.id === state.timeoutSponsorId)
     : null;
@@ -256,7 +257,8 @@ export function ArenaPage() {
                   <SponsorMedia
                     sponsor={peladaAdSponsor}
                     prefer="video"
-                    playOnce={Boolean(peladaAdSponsor?.videoUrl)}
+                    forceImageUrl={pelada.ad?.imageUrl ?? null}
+                    playOnce={Boolean(peladaAdSponsor?.videoUrl && !pelada.ad?.imageUrl)}
                     onVideoEnded={() => {
                       if (peladaAdSponsor?.id) reportSponsorVideoEnded(peladaAdSponsor.id);
                     }}
@@ -269,6 +271,7 @@ export function ArenaPage() {
                 mode="idle"
                 sponsor={peladaMaster}
                 preferVideo
+                forceImageUrl={pelada.masterSponsorImageUrl}
                 onSponsorVideoEnded={reportSponsorVideoEnded}
                 bottomStrip={{
                   cells: [
@@ -300,6 +303,7 @@ export function ArenaPage() {
                 mode={sponsorDisplay.mode}
                 sponsor={currentSponsor}
                 preferVideo
+                forceImageUrl={currentForceImageUrl}
                 onSponsorVideoEnded={reportSponsorVideoEnded}
                 topStrip={sponsorDisplay.mode === "halftime" ? halftimeTop : undefined}
                 bottomStrip={

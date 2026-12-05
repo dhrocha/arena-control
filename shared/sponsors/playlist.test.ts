@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildPriorityPlaylist,
   countEnabledByTier,
+  expandSponsorCarouselItems,
   normalizeSponsorTier,
   pickPrioritySponsor,
   SPONSOR_TIER_ORDER,
@@ -15,6 +16,7 @@ function sponsor(partial: Partial<Sponsor> & Pick<Sponsor, "id" | "tier">): Spon
     mediaUrl: "/x.png",
     mediaType: "image",
     videoUrl: null,
+    extraImageUrls: [],
     slots: ["halftime", "idle"],
     enabled: true,
     createdAt: 1,
@@ -37,9 +39,44 @@ describe("buildPriorityPlaylist", () => {
       sponsor({ id: "p1", tier: "parceiro" }),
       sponsor({ id: "o1", tier: "oficial" }),
     ]);
-    expect(playlist.indexOf("m1")).toBeLessThan(playlist.indexOf("o1"));
-    expect(playlist.indexOf("o1")).toBeLessThan(playlist.indexOf("p1"));
-    expect(playlist.indexOf("p1")).toBeLessThan(playlist.indexOf("a1"));
+    const ids = playlist.map((item) => item.sponsorId);
+    expect(ids.indexOf("m1")).toBeLessThan(ids.indexOf("o1"));
+    expect(ids.indexOf("o1")).toBeLessThan(ids.indexOf("p1"));
+    expect(ids.indexOf("p1")).toBeLessThan(ids.indexOf("a1"));
+  });
+
+  it("expande imagens extras do Master como beats do mesmo tier", () => {
+    const playlist = buildPriorityPlaylist([
+      sponsor({
+        id: "m1",
+        tier: "master",
+        extraImageUrls: ["/m-extra-1.png", "/m-extra-2.png"],
+      }),
+      sponsor({ id: "a1", tier: "amigo" }),
+    ]);
+    expect(playlist).toEqual([
+      { sponsorId: "m1", imageUrl: null },
+      { sponsorId: "m1", imageUrl: "/m-extra-1.png" },
+      { sponsorId: "m1", imageUrl: "/m-extra-2.png" },
+      { sponsorId: "a1", imageUrl: null },
+    ]);
+  });
+});
+
+describe("expandSponsorCarouselItems", () => {
+  it("não duplica a imagem principal nas extras", () => {
+    const items = expandSponsorCarouselItems(
+      sponsor({
+        id: "m1",
+        tier: "master",
+        mediaUrl: "/x.png",
+        extraImageUrls: ["/x.png", "/y.png"],
+      })
+    );
+    expect(items).toEqual([
+      { sponsorId: "m1", imageUrl: null },
+      { sponsorId: "m1", imageUrl: "/y.png" },
+    ]);
   });
 });
 

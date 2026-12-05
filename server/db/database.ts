@@ -21,6 +21,7 @@ import { resolveEffectSport, resolveSport } from "../../shared/types/index.ts";
 import { getAdvertisePhone } from "../config/env.ts";
 import { generatePeladaPin } from "../../shared/pelada/pin.ts";
 import {
+  normalizeExtraImageUrls,
   normalizeSponsorSlots,
   normalizeSponsorTier,
   normalizeSponsorTierSeconds,
@@ -214,6 +215,7 @@ export class ArenaDatabase {
     this.ensureColumn("effects", "sport", "TEXT NOT NULL DEFAULT 'ALL'");
     this.ensureColumn("pelada_bookings", "pin", "TEXT");
     this.ensureColumn("sponsors", "video_url", "TEXT");
+    this.ensureColumn("sponsors", "extra_image_urls", "TEXT");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS promo_videos (
         id TEXT PRIMARY KEY,
@@ -560,8 +562,11 @@ export class ArenaDatabase {
     input: Omit<Sponsor, "id" | "createdAt" | "updatedAt">
   ): Sponsor {
     const now = Date.now();
+    const mediaUrl = input.mediaUrl ?? null;
     const sponsor: Sponsor = {
       ...input,
+      mediaUrl,
+      extraImageUrls: normalizeExtraImageUrls(input.extraImageUrls, mediaUrl),
       tier: normalizeSponsorTier(input.tier),
       slots: normalizeSponsorSlots(input.slots),
       id: uuid(),
@@ -570,12 +575,13 @@ export class ArenaDatabase {
     };
     this.db
       .prepare(
-        `INSERT INTO sponsors (id, name, media_url, media_type, video_url, tier, slots, enabled, created_at, updated_at)
-         VALUES (@id, @name, @mediaUrl, @mediaType, @videoUrl, @tier, @slots, @enabled, @createdAt, @updatedAt)`
+        `INSERT INTO sponsors (id, name, media_url, media_type, video_url, extra_image_urls, tier, slots, enabled, created_at, updated_at)
+         VALUES (@id, @name, @mediaUrl, @mediaType, @videoUrl, @extraImageUrls, @tier, @slots, @enabled, @createdAt, @updatedAt)`
       )
       .run({
         ...sponsor,
         videoUrl: sponsor.videoUrl ?? null,
+        extraImageUrls: JSON.stringify(sponsor.extraImageUrls),
         slots: JSON.stringify(sponsor.slots),
         enabled: sponsor.enabled ? 1 : 0,
       });
@@ -585,9 +591,14 @@ export class ArenaDatabase {
   updateSponsor(id: string, patch: Partial<Omit<Sponsor, "id" | "createdAt">>): Sponsor | null {
     const existing = this.getSponsor(id);
     if (!existing) return null;
+    const mediaUrl = patch.mediaUrl !== undefined ? patch.mediaUrl : existing.mediaUrl;
+    const extraRaw =
+      patch.extraImageUrls !== undefined ? patch.extraImageUrls : existing.extraImageUrls;
     const updated: Sponsor = {
       ...existing,
       ...patch,
+      mediaUrl,
+      extraImageUrls: normalizeExtraImageUrls(extraRaw, mediaUrl),
       tier: normalizeSponsorTier(patch.tier ?? existing.tier),
       slots: normalizeSponsorSlots(patch.slots ?? existing.slots),
       id,
@@ -595,12 +606,13 @@ export class ArenaDatabase {
     };
     this.db
       .prepare(
-        `UPDATE sponsors SET name=@name, media_url=@mediaUrl, media_type=@mediaType, video_url=@videoUrl, tier=@tier,
-         slots=@slots, enabled=@enabled, updated_at=@updatedAt WHERE id=@id`
+        `UPDATE sponsors SET name=@name, media_url=@mediaUrl, media_type=@mediaType, video_url=@videoUrl,
+         extra_image_urls=@extraImageUrls, tier=@tier, slots=@slots, enabled=@enabled, updated_at=@updatedAt WHERE id=@id`
       )
       .run({
         ...updated,
         videoUrl: updated.videoUrl ?? null,
+        extraImageUrls: JSON.stringify(updated.extraImageUrls),
         slots: JSON.stringify(updated.slots),
         enabled: updated.enabled ? 1 : 0,
       });
@@ -871,15 +883,20 @@ export class ArenaDatabase {
           .run({ ...player, active: player.active ? 1 : 0 });
       }
       for (const sponsor of data.sponsors ?? []) {
+        const mediaUrl = sponsor.mediaUrl ?? null;
         this.db
           .prepare(
-            `INSERT INTO sponsors (id, name, media_url, media_type, video_url, tier, slots, enabled, created_at, updated_at)
-             VALUES (@id, @name, @mediaUrl, @mediaType, @videoUrl, @tier, @slots, @enabled, @createdAt, @updatedAt)`
+            `INSERT INTO sponsors (id, name, media_url, media_type, video_url, extra_image_urls, tier, slots, enabled, created_at, updated_at)
+             VALUES (@id, @name, @mediaUrl, @mediaType, @videoUrl, @extraImageUrls, @tier, @slots, @enabled, @createdAt, @updatedAt)`
           )
           .run({
             ...sponsor,
+            mediaUrl,
             mediaType: "image",
             videoUrl: sponsor.videoUrl ?? null,
+            extraImageUrls: JSON.stringify(
+              normalizeExtraImageUrls(sponsor.extraImageUrls, mediaUrl)
+            ),
             slots: JSON.stringify(normalizeSponsorSlots(sponsor.slots)),
             enabled: sponsor.enabled ? 1 : 0,
           });
@@ -978,6 +995,12 @@ function mapSponsor(row: Record<string, unknown>): Sponsor {
   } catch {
     slotsRaw = [];
   }
+  let extraRaw: unknown = [];
+  try {
+    extraRaw = row.extra_image_urls ? JSON.parse(String(row.extra_image_urls)) : [];
+  } catch {
+    extraRaw = [];
+  }
   const legacyVideo = row.media_type === "video";
   const storedVideo = (row.video_url as string | null) ?? null;
   const storedMedia = (row.media_url as string | null) ?? null;
@@ -990,6 +1013,7 @@ function mapSponsor(row: Record<string, unknown>): Sponsor {
     mediaUrl,
     mediaType: "image",
     videoUrl,
+    extraImageUrls: normalizeExtraImageUrls(extraRaw, mediaUrl),
     tier: normalizeSponsorTier(row.tier),
     slots: normalizeSponsorSlots(slotsRaw),
     enabled: Boolean(row.enabled),
