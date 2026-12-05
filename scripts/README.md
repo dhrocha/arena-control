@@ -6,6 +6,20 @@ Atualiza o código (`git pull`), reinstala dependências, recompila front/server
 
 O **banco SQLite** (`data/*.db`) e os **uploads** não são apagados. As migrações rodam sozinhas ao iniciar (`ArenaDatabase.migrate()`).
 
+### Node 24 (obrigatório)
+
+O Linux Mint costuma ter **Node 18** em `/usr/bin`. Este projeto exige **Node 24** (`.nvmrc` + `engines` no `package.json`).
+
+O script de start carrega o **nvm** automaticamente. Na primeira vez, como o usuário da TV:
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash
+source ~/.nvm/nvm.sh
+nvm install 24
+nvm alias default 24
+node -v   # deve mostrar v24.x
+```
+
 ### Primeira vez no servidor
 
 ```bash
@@ -14,15 +28,15 @@ sudo chown "$USER:$USER" /opt/arena-control
 git clone <URL_DO_REPO> /opt/arena-control
 cd /opt/arena-control
 cp .env.example .env   # ajuste PORT / telefone se quiser
-chmod +x scripts/debian/arena-update-and-start.sh
+chmod +x scripts/debian/*.sh
 ./scripts/debian/arena-update-and-start.sh
 ```
 
-Opcional — serviço systemd (reinício automático):
+Opcional — serviço systemd (reinício automático, via `run-server.sh` + nvm):
 
 ```bash
 sudo cp scripts/debian/arena-control.service.example /etc/systemd/system/arena-control.service
-# edite User, WorkingDirectory e PATH do Node
+# edite User, WorkingDirectory, HOME e NVM_DIR
 sudo systemctl daemon-reload
 sudo systemctl enable --now arena-control
 ```
@@ -36,7 +50,7 @@ cd /opt/arena-control
 ./scripts/debian/arena-update-and-start.sh
 ```
 
-Variáveis úteis: `APP_DIR`, `BRANCH`, `PORT`, `SKIP_GIT=1`, `SKIP_BUILD=1`, `SKIP_BROWSER=1`.
+Variáveis úteis: `APP_DIR`, `BRANCH`, `PORT`, `SKIP_GIT=1`, `SKIP_BUILD=1`, `SKIP_BROWSER=1`, `NODE_MAJOR=24`.
 
 ### Navegador arena (kiosk) — Linux Mint (máquina do servidor = TV)
 

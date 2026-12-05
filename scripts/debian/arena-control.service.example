@@ -1,11 +1,18 @@
-# Exemplo de unit systemd para Arena Control (Debian/Ubuntu).
+# Exemplo de unit systemd para Arena Control (Debian/Ubuntu/Linux Mint).
 #
-# 1. Ajuste User, WorkingDirectory e PATH do Node (nvm ou /usr/bin).
+# Usa scripts/debian/run-server.sh para carregar nvm + Node 24
+# (o /usr/bin/node do Mint costuma ser v18 e quebra better-sqlite3/tsx).
+#
+# 1. Ajuste User / WorkingDirectory / caminho do nvm se preciso.
 # 2. Copie:
 #      sudo cp scripts/debian/arena-control.service.example /etc/systemd/system/arena-control.service
 #      sudo systemctl daemon-reload
 #      sudo systemctl enable --now arena-control
 # 3. Depois use scripts/debian/arena-update-and-start.sh (ele detecta o service e dá restart).
+#
+# Pré-requisito (como o User abaixo):
+#   curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash
+#   source ~/.nvm/nvm.sh && nvm install 24 && nvm alias default 24
 
 [Unit]
 Description=Arena Control
@@ -19,9 +26,10 @@ Group=arena
 WorkingDirectory=/opt/arena-control
 Environment=NODE_ENV=production
 Environment=PORT=3000
-# Se usar nvm, descomente e ajuste a versão:
-# Environment=PATH=/home/arena/.nvm/versions/node/v24.21.0/bin:/usr/bin
-ExecStart=/usr/bin/npm start
+Environment=HOME=/home/arena
+Environment=NVM_DIR=/home/arena/.nvm
+# run-server.sh coloca o Node 24 do nvm no PATH
+ExecStart=/opt/arena-control/scripts/debian/run-server.sh
 Restart=on-failure
 RestartSec=3
 KillSignal=SIGTERM

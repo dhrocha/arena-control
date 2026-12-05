@@ -14,6 +14,7 @@
 #   SKIP_BUILD=1    não roda npm install/build
 #   SKIP_BROWSER=1  não abre o navegador kiosk /arena
 #   OPEN_ARENA=0    alias de SKIP_BROWSER=1
+#   NODE_MAJOR=24   major do Node exigida (nvm)
 
 set -euo pipefail
 
@@ -27,13 +28,19 @@ LOG_DIR="${LOG_DIR:-$APP_DIR/data/logs}"
 PID_FILE="${PID_FILE:-$APP_DIR/data/arena-control.pid}"
 KIOSK_SCRIPT="${SCRIPT_DIR}/open-arena-kiosk.sh"
 AUTOSTART_SCRIPT="${SCRIPT_DIR}/install-mint-autostart.sh"
+RUN_SERVER_SCRIPT="${SCRIPT_DIR}/run-server.sh"
+NODE_MAJOR="${NODE_MAJOR:-24}"
+
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/ensure-node24.sh"
 
 if [[ "${OPEN_ARENA:-1}" == "0" ]]; then
   SKIP_BROWSER=1
 fi
 
 ensure_scripts_executable() {
-  chmod +x "$KIOSK_SCRIPT" "$AUTOSTART_SCRIPT" 2>/dev/null || true
+  chmod +x "$KIOSK_SCRIPT" "$AUTOSTART_SCRIPT" "$RUN_SERVER_SCRIPT" \
+    "${SCRIPT_DIR}/ensure-node24.sh" 2>/dev/null || true
 }
 
 install_mint_autostart() {
@@ -114,17 +121,16 @@ wait_for_listen() {
   return 1
 }
 
+# Sempre seleciona Node 24 (nvm) antes de build/start — evita /usr/bin/node v18 do Mint.
+ensure_scripts_executable
+ensure_node24
+
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
-  if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
-    echo "ERRO: Node.js/npm não encontrados. Instale Node 22+ (nvm ou nodesource)." >&2
-    exit 1
-  fi
-  echo "→ Node $(node -v) / npm $(npm -v)"
   # Com NODE_ENV=production o npm omite devDependencies por padrão.
   # vite / tsc / tsx são devDeps e são necessários no build e no start.
   echo "→ npm install --include=dev (vite/tsc/tsx)"
   npm install --include=dev
-  # Native addon (Node ABI / Debian)
+  # Native addon (Node ABI / Debian) — precisa do mesmo Node do runtime
   echo "→ npm rebuild better-sqlite3"
   npm rebuild better-sqlite3
   echo "→ npm run build (frontend + server)"
@@ -175,6 +181,13 @@ free_port() {
 
 if systemctl list-unit-files "${SERVICE}.service" &>/dev/null \
   && systemctl cat "${SERVICE}.service" &>/dev/null; then
+  if ! systemctl cat "${SERVICE}.service" 2>/dev/null | grep -q 'run-server.sh'; then
+    echo "AVISO: o unit ${SERVICE}.service não usa scripts/debian/run-server.sh"
+    echo "       Ele pode estar subindo com Node 18 do sistema. Atualize:"
+    echo "         sudo cp ${SCRIPT_DIR}/arena-control.service.example /etc/systemd/system/${SERVICE}.service"
+    echo "         # ajuste User/HOME/NVM_DIR e depois:"
+    echo "         sudo systemctl daemon-reload && sudo systemctl restart ${SERVICE}"
+  fi
   echo "→ systemctl restart ${SERVICE}"
   sudo systemctl restart "$SERVICE"
   sudo systemctl --no-pager --full status "$SERVICE" | head -20 || true
@@ -195,7 +208,8 @@ free_port
 
 LOG_FILE="$LOG_DIR/arena-$(date +%Y%m%d).log"
 echo "→ Log: $LOG_FILE"
-nohup npm start >>"$LOG_FILE" 2>&1 &
+# run-server.sh carrega nvm/Node 24 (não use /usr/bin/npm do sistema)
+nohup "$RUN_SERVER_SCRIPT" >>"$LOG_FILE" 2>&1 &
 echo $! >"$PID_FILE"
 
 if ! wait_for_listen; then
