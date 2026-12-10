@@ -3,6 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DEFAULT_ADVERTISE_PHONE = "(11) 99999-9999";
+const DEFAULT_ADMIN_MASTER_PIN = "1234";
+const DEFAULT_ADMIN_PIN = "1234";
 
 /** Load KEY=VALUE pairs from project .env into process.env (no override). */
 export function loadDotEnv(): void {
@@ -37,4 +39,10 @@ loadDotEnv();
 export function getAdvertisePhone(): string {
   const raw = process.env.ARENA_ADVERTISE_PHONE?.trim();
   return raw && raw.length > 0 ? raw : DEFAULT_ADVERTISE_PHONE;
+}
+
+/** External master PIN for admin/control recovery (set via ARENA_ADMIN_PIN; defaults to "1234"). */
+export function getAdminMasterPin(): string {
+  const raw = process.env.ARENA_ADMIN_PIN?.trim();
+  return raw && raw.length > 0 ? raw : DEFAULT_ADMIN_MASTER_PIN;
 }

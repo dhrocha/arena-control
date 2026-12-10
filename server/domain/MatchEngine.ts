@@ -19,6 +19,7 @@ import type {
   VolleyballMatchState,
 } from "../../shared/types/index.ts";
 import { resolveSport } from "../../shared/types/index.ts";
+import { getAdminMasterPin } from "../config/env.ts";
 import {
   buildPriorityPlaylist,
   normalizeSponsorTierSeconds,
@@ -106,7 +107,8 @@ export class MatchEngine {
     // Include finished match so control can pick MVP after FIM.
     const match = this.db.getLatestMatch();
     return {
-      settings: this.db.getSettings(),
+      // PIN nunca sai no estado (REST público /state e broadcast WebSocket). Admin lê via /api/settings.
+      settings: { ...this.db.getSettings(), pin: "" },
       teams: this.db.listTeams(),
       players: this.db.listPlayers(),
       sponsors: this.db.listSponsors(),
@@ -183,9 +185,13 @@ export class MatchEngine {
     eventBus.emit("STATE_CHANGED", null);
   }
 
-  /** Arena Control PIN (controller / admin settings). */
+  /** Arena Control PIN (controller / admin settings, plus optional ARENA_ADMIN_PIN env override). */
   verifyPin(pin: string): boolean {
-    return pin === this.db.getSettings().pin;
+    const normalized = String(pin ?? "").trim();
+    if (!normalized) return false;
+    if (normalized === this.db.getSettings().pin) return true;
+    const masterPin = getAdminMasterPin();
+    return masterPin !== null && normalized === masterPin;
   }
 
   /** Pelada booking PIN — only scheduled/active bookings grant access. */

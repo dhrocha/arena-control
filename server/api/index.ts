@@ -97,9 +97,36 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
   const api = express();
   api.use(express.json({ limit: "10mb" }));
 
+  // Autenticação da API: tudo exige o header X-Arena-Pin, exceto as rotas públicas abaixo.
+  // /state é público para Arena/Pelada/telas de leitura (não contém PIN).
+  const PUBLIC_API_ROUTES = new Set(["GET /health", "GET /state", "POST /auth/verify"]);
+  api.use((req, res, next) => {
+    if (PUBLIC_API_ROUTES.has(`${req.method} ${req.path}`)) {
+      next();
+      return;
+    }
+    const pin = req.get("x-arena-pin") ?? "";
+    if (pin && engine.verifyPin(pin)) {
+      next();
+      return;
+    }
+    res.status(401).json({ error: "PIN necessário" });
+  });
+
   api.get("/health", (_req, res) => {
     res.json({ ok: true, time: Date.now() });
   });
+
+  api.post("/auth/verify", (req, res) => {
+    const body = req.body as { pin?: string } | null;
+    const pin = typeof body?.pin === "string" ? body.pin : "";
+    if (!engine.verifyPin(pin)) {
+      res.status(401).json({ ok: false, error: "PIN inválido" });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
 
   api.get("/network", (_req, res) => {
     res.json(engine.getNetwork());
@@ -684,6 +711,12 @@ export function createApiRouter(db: ArenaDatabase, engine: MatchEngine): Express
       return;
     }
     res.json({ url: `/uploads/${req.file.filename}` });
+  });
+
+  // Rota /api inexistente: 404 JSON. Sem isso, o fallback SPA (index.html, 200) mascara o erro
+  // e clientes que confiam só no status HTTP podem interpretar como sucesso.
+  api.use((_req, res) => {
+    res.status(404).json({ error: "Rota não encontrada" });
   });
 
   // ensure uploads dir exists for static serve

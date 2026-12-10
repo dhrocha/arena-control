@@ -1,11 +1,13 @@
 import { Link } from "react-router-dom";
 import { useArenaSocket } from "../../hooks/useArenaSocket";
+import { useAdminAuth } from "../../components/auth/AdminPinGate";
 import { useQrDataUrl } from "../../hooks/useQrDataUrl";
 import { audioManager } from "../../infrastructure/audio/AudioManager";
 import "./setup.css";
 
 export function SetupPage() {
-  const { connected, state, send } = useArenaSocket({ role: "admin", label: "Setup" });
+  const { pin } = useAdminAuth();
+  const { connected, state, send } = useArenaSocket({ role: "admin", pin, label: "Setup" });
   const network = state?.network;
   const qr = useQrDataUrl(network?.urls.control);
 

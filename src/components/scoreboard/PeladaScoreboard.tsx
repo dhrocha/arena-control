@@ -64,12 +64,22 @@ export function PeladaAdOverlay({ session, sponsorNode, now = Date.now() }: AdOv
     <div className="pelada-ad-layout">
       <div className="pelada-ad-stage">{sponsorNode}</div>
       <div className="pelada-ad-strip">
-        <span>
-          {session.team1Score} — {session.team2Score}
-        </span>
-        <strong>{formatCountdownMs(gameMs)}</strong>
-        <span>{clock.time}</span>
-        <span>GERAL {formatCountdownMs(sessionMs)}</span>
+        <div className="pelada-ad-score">
+          <span
+            className="pelada-ad-team-dot"
+            style={{ background: session.team1Color }}
+          />
+          <strong className="pelada-ad-num">{session.team1Score}</strong>
+          <span className="pelada-ad-sep">×</span>
+          <strong className="pelada-ad-num">{session.team2Score}</strong>
+          <span
+            className="pelada-ad-team-dot"
+            style={{ background: session.team2Color }}
+          />
+        </div>
+        <strong className="pelada-ad-clock">{formatCountdownMs(gameMs)}</strong>
+        <span className="pelada-ad-meta">{clock.time}</span>
+        <span className="pelada-ad-meta">GERAL {formatCountdownMs(sessionMs)}</span>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { Player, Sport, Team } from "@shared/types/index";
+import { useCallback, useEffect, useState } from "react";
+import type { PeladaBooking, PeladaSession, Player, Sport, Team } from "@shared/types/index";
 import { setsToWin, type VolleyballFormat } from "@shared/sports/index";
 import { useArenaSocket } from "../../hooks/useArenaSocket";
 import { useMatchClock } from "../../hooks/useMatchClock";
@@ -18,6 +18,7 @@ type Screen =
   | "pin"
   | "home"
   | "new-match"
+  | "peladas"
   | "mvp"
   | "mvp-players"
   | "teams"
@@ -150,6 +151,19 @@ export function ControlPage() {
           setScreen("home");
         }}
         onTeams={() => setScreen("teams")}
+      />
+    );
+  }
+
+  if (screen === "peladas") {
+    return (
+      <PeladasControlScreen
+        connected={connected}
+        peladaSession={state?.peladaSession ?? null}
+        hasActiveMatch={Boolean(match && match.status !== "finished")}
+        onBack={() => setScreen("home")}
+        onStart={(bookingId) => safeSend({ type: "PELADA_SESSION_START", payload: { bookingId } })}
+        onStop={() => safeSend({ type: "PELADA_SESSION_STOP" })}
       />
     );
   }
@@ -359,6 +373,29 @@ export function ControlPage() {
       </header>
 
       {actionError && <div className="ctrl-toast">{actionError}</div>}
+
+      {state?.peladaSession && (
+        <section className="ctrl-pelada-banner">
+          <div>
+            <strong>PELADA ATIVA</strong>
+            <span>
+              {state.peladaSession.sport === "VOLLEYBALL" ? "Vôlei" : "Futebol"} ·{" "}
+              {state.peladaSession.phase} · termina{" "}
+              {new Date(state.peladaSession.sessionEndsAt).toLocaleTimeString("pt-BR", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-danger"
+            onClick={() => safeSend({ type: "PELADA_SESSION_STOP" })}
+          >
+            ENCERRAR
+          </button>
+        </section>
+      )}
 
       {match && home && away && (
         <div className="ctrl-stack">
@@ -743,6 +780,9 @@ export function ControlPage() {
       <nav className="ctrl-nav">
         <button type="button" onClick={() => setScreen("new-match")}>
           PARTIDA
+        </button>
+        <button type="button" onClick={() => setScreen("peladas")}>
+          PELADAS
         </button>
         <button type="button" onClick={() => setScreen("teams")}>
           TIMES
@@ -1344,6 +1384,125 @@ function PlayersScreen({
         <button type="button" className="btn-primary btn-lg" onClick={onNew}>
           + NOVO JOGADOR
         </button>
+      </div>
+    </div>
+  );
+}
+
+function PeladasControlScreen({
+  connected,
+  peladaSession,
+  hasActiveMatch,
+  onBack,
+  onStart,
+  onStop,
+}: {
+  connected: boolean;
+  peladaSession: PeladaSession | null;
+  hasActiveMatch: boolean;
+  onBack: () => void;
+  onStart: (bookingId: string) => boolean;
+  onStop: () => boolean;
+}) {
+  const [bookings, setBookings] = useState<PeladaBooking[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = (await fetch("/api/peladas").then((r) => r.json())) as PeladaBooking[];
+      setBookings(rows);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, peladaSession?.bookingId, peladaSession?.phase]);
+
+  const scheduled = bookings
+    .filter((b) => b.status === "scheduled")
+    .slice()
+    .sort((a, b) => a.scheduledAt - b.scheduledAt);
+  const activeBooking = peladaSession
+    ? bookings.find((b) => b.id === peladaSession.bookingId) ?? null
+    : null;
+
+  return (
+    <div className="ctrl-root">
+      <header className="ctrl-top">
+        <button type="button" className="btn-ghost" onClick={onBack}>
+          ←
+        </button>
+        <h1>Peladas</h1>
+        <Conn connected={connected} />
+      </header>
+
+      {peladaSession && (
+        <section className="ctrl-pelada-card active">
+          <div>
+            <strong>{activeBooking?.name ?? "Pelada ativa"}</strong>
+            <span>
+              {peladaSession.sport === "VOLLEYBALL" ? "Vôlei" : "Futebol"} · fase{" "}
+              {peladaSession.phase} · termina{" "}
+              {new Date(peladaSession.sessionEndsAt).toLocaleTimeString("pt-BR", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-danger btn-lg"
+            onClick={() => {
+              if (onStop()) void load();
+            }}
+          >
+            ENCERRAR PELADA
+          </button>
+        </section>
+      )}
+
+      {hasActiveMatch && !peladaSession && (
+        <p className="ctrl-hint">Finalize a partida Game Day ativa antes de iniciar uma pelada.</p>
+      )}
+
+      <h2 className="ctrl-section-label">AGENDADAS</h2>
+      {loading && <p className="ctrl-hint">Carregando…</p>}
+      {!loading && scheduled.length === 0 && (
+        <p className="ctrl-hint">Nenhuma pelada agendada.</p>
+      )}
+
+      <div className="ctrl-list">
+        {scheduled.map((b) => (
+          <div key={b.id} className="ctrl-pelada-card">
+            <div>
+              <strong>{b.name}</strong>
+              <span>
+                {new Date(b.scheduledAt).toLocaleString("pt-BR", {
+                  day: "2-digit",
+                  month: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}{" "}
+                · {b.durationMinutes} min · {b.sport === "VOLLEYBALL" ? "Vôlei" : "Futebol"}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={Boolean(peladaSession) || hasActiveMatch}
+              onClick={() => {
+                if (onStart(b.id)) void load();
+              }}
+            >
+              INICIAR
+            </button>
+          </div>
+        ))}
       </div>
     </div>
   );

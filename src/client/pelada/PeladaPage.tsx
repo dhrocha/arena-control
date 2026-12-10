@@ -10,7 +10,6 @@ import { useArenaSocket } from "../../hooks/useArenaSocket";
 import { audioManager } from "../../infrastructure/audio/AudioManager";
 import "./pelada.css";
 
-const PIN_KEY = "arena-pelada-pin";
 const COLORS = [
   "#1e88e5",
   "#e53935",
@@ -33,21 +32,15 @@ function useNow(tickMs = 200): number {
 }
 
 export function PeladaPage() {
-  const savedPin = localStorage.getItem(PIN_KEY) ?? "";
-  const [pinInput, setPinInput] = useState(savedPin);
-  const [pin, setPin] = useState(savedPin);
-  const [enabled, setEnabled] = useState(Boolean(savedPin));
-  const [screen, setScreen] = useState<"pin" | "main">(savedPin ? "main" : "pin");
   const [gameMinutesText, setGameMinutesText] = useState("5");
   const [team1Color, setTeam1Color] = useState(COLORS[0]!);
   const [team2Color, setTeam2Color] = useState(COLORS[1]!);
   const [flash, setFlash] = useState<string | null>(null);
   const now = useNow();
 
-  const { connected, authenticated, state, error, send, setError } = useArenaSocket({
+  const { connected, state, error, send } = useArenaSocket({
     role: "pelada",
-    pin: enabled ? pin : undefined,
-    enabled,
+    enabled: true,
     label: "Pelada Control",
   });
 
@@ -94,65 +87,6 @@ export function PeladaPage() {
     });
   };
 
-  if (screen === "pin" || !enabled) {
-    return (
-      <div className="pelada-root">
-        <div className="pelada-pin">
-          <h1>PELADA</h1>
-          <p>Digite o PIN da pelada (fornecido no agendamento)</p>
-          <input
-            type="password"
-            inputMode="numeric"
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            placeholder="PIN"
-          />
-          <button
-            type="button"
-            className="btn-primary btn-lg"
-            onClick={() => {
-              localStorage.setItem(PIN_KEY, pinInput);
-              setPin(pinInput);
-              setEnabled(true);
-              setScreen("main");
-              setError(null);
-            }}
-          >
-            Entrar
-          </button>
-          {flash && <p className="pelada-flash">{flash}</p>}
-        </div>
-      </div>
-    );
-  }
-
-  if (!authenticated && enabled) {
-    return (
-      <div className="pelada-root">
-        <div className="pelada-pin">
-          <h1>PELADA</h1>
-          <p>{connected ? "Autenticando…" : "Conectando…"}</p>
-          {error && (
-            <>
-              <p className="pelada-flash">{error}</p>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => {
-                  localStorage.removeItem(PIN_KEY);
-                  setEnabled(false);
-                  setScreen("pin");
-                }}
-              >
-                Trocar PIN
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   if (!session || session.phase === "expired") {
     return (
       <div className="pelada-root">
@@ -162,7 +96,7 @@ export function PeladaPage() {
         </header>
         <div className="pelada-unavailable">
           <h2>Pelada indisponível</h2>
-          <p>Aguarde o administrador iniciar uma sessão na aba Peladas.</p>
+          <p>Aguarde iniciar uma sessão de pelada no painel de controle ou admin.</p>
         </div>
       </div>
     );
@@ -175,17 +109,7 @@ export function PeladaPage() {
     <div className="pelada-root">
       <header className="pelada-top">
         <h1>PELADA · {session.sport === "VOLLEYBALL" ? "VÔLEI" : "FUTEBOL"}</h1>
-        <button
-          type="button"
-          className="btn-ghost"
-          onClick={() => {
-            localStorage.removeItem(PIN_KEY);
-            setEnabled(false);
-            setScreen("pin");
-          }}
-        >
-          Sair
-        </button>
+        <span className={`conn-dot ${connected ? "on" : ""}`} />
       </header>
 
       {(flash || error) && <div className="pelada-flash">{flash ?? error}</div>}

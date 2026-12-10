@@ -26,8 +26,8 @@ export function useArenaSocket(options: UseArenaSocketOptions) {
   const [state, setState] = useState<AppState | null>(null);
   const [lastEffect, setLastEffect] = useState<EffectPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [authenticated, setAuthenticated] = useState(role === "arena" || role === "admin");
-  // pelada / controller authenticate via PIN on HELLO
+  const [authenticated, setAuthenticated] = useState(role === "arena" || role === "pelada");
+  // admin / controller authenticate via PIN on HELLO
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clientId = useRef(makeClientId(role));

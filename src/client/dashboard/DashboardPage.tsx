@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
 import { useArenaSocket } from "../../hooks/useArenaSocket";
 import { useQrDataUrl } from "../../hooks/useQrDataUrl";
+import { useAdminAuth } from "../../components/auth/AdminPinGate";
 import "./dashboard.css";
 
 export function DashboardPage() {
-  const { connected, state } = useArenaSocket({ role: "admin", label: "Dashboard" });
+  const { pin } = useAdminAuth();
+  const { connected, state } = useArenaSocket({ role: "admin", pin, label: "Dashboard" });
   const network = state?.network;
   const qr = useQrDataUrl(network?.urls.control);
   const devices = state?.devices ?? [];
@@ -45,7 +47,7 @@ export function DashboardPage() {
         </Link>
         <Link className="dash-card" to="/pelada">
           <strong>Pelada</strong>
-          <span>Controle com PIN</span>
+          <span>Controle de pelada</span>
         </Link>
         <Link className="dash-card" to="/arena">
           <strong>Arena</strong>

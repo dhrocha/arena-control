@@ -1,0 +1,41 @@
+.admin-pin-root {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: var(--bg, #0a0e14);
+}
+
+.admin-pin-card {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  text-align: center;
+}
+
+.admin-pin-card h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: 0.08em;
+}
+
+.admin-pin-card p {
+  margin: 0;
+  opacity: 0.8;
+  font-size: 0.95rem;
+}
+
+.admin-pin-card input {
+  text-align: center;
+  font-size: 1.5rem;
+  letter-spacing: 0.25em;
+  padding: 0.85rem 1rem;
+}
+
+.admin-pin-error {
+  color: var(--danger, #ff5252);
+  opacity: 1 !important;
+  font-weight: 600;
+}

@@ -98,25 +98,13 @@ function handleCommand(
 ): void {
   if (cmd.type === "HELLO") {
     const { role, pin, clientId, label } = cmd.payload;
-    let authenticated = role === "arena" || role === "admin";
+    let authenticated = role === "arena" || role === "pelada";
 
-    if (role === "controller") {
+    if (role === "controller" || role === "admin") {
       if (!pin || !engine.verifyPin(pin)) {
         send(ws, {
           type: "ERROR",
           payload: { code: "AUTH", message: "PIN inválido" },
-          ts: Date.now(),
-        });
-        return;
-      }
-      authenticated = true;
-    }
-
-    if (role === "pelada") {
-      if (!pin || !engine.verifyPeladaPin(pin)) {
-        send(ws, {
-          type: "ERROR",
-          payload: { code: "AUTH", message: "PIN da pelada inválido" },
           ts: Date.now(),
         });
         return;
@@ -207,22 +195,31 @@ function handleCommand(
     engine.pelada.claimPeladaControl(client.id);
   }
 
-  if (isPeladaCommand(cmd.type) && client.role !== "admin" && client.role !== "pelada") {
+  const isPeladaSessionLifecycle =
+    cmd.type === "PELADA_SESSION_START" || cmd.type === "PELADA_SESSION_STOP";
+
+  if (
+    isPeladaSessionLifecycle &&
+    client.role !== "admin" &&
+    client.role !== "controller"
+  ) {
     send(ws, {
       type: "ERROR",
-      payload: { code: "FORBIDDEN", message: "Comando de pelada não permitido" },
+      payload: { code: "FORBIDDEN", message: "Somente admin ou controle pode iniciar/encerrar a sessão" },
       ts: Date.now(),
     });
     return;
   }
 
   if (
-    (cmd.type === "PELADA_SESSION_START" || cmd.type === "PELADA_SESSION_STOP") &&
-    client.role !== "admin"
+    isPeladaCommand(cmd.type) &&
+    !isPeladaSessionLifecycle &&
+    client.role !== "admin" &&
+    client.role !== "pelada"
   ) {
     send(ws, {
       type: "ERROR",
-      payload: { code: "FORBIDDEN", message: "Somente admin pode iniciar/encerrar a sessão" },
+      payload: { code: "FORBIDDEN", message: "Comando de pelada não permitido" },
       ts: Date.now(),
     });
     return;

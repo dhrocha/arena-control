@@ -6,12 +6,14 @@ import {
   SPONSOR_TIER_LABELS,
   SPONSOR_TIER_ORDER,
 } from "@shared/sponsors/playlist";
+import { ADMIN_PIN_STORAGE_KEY } from "../../lib/pinStorage";
 import "./settings.css";
 
 export function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saved, setSaved] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     void fetch("/api/settings")
@@ -28,6 +30,22 @@ export function SettingsPage() {
     setSaved(false);
   };
 
+  const exportBackup = async () => {
+    setError(null);
+    const res = await fetch("/api/backup");
+    if (!res.ok) {
+      setError("Falha ao exportar backup.");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `arena-backup-${Date.now()}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <div className="settings-root">
       <header>
@@ -39,11 +57,18 @@ export function SettingsPage() {
           type="button"
           className="btn-primary"
           onClick={async () => {
-            await fetch("/api/settings", {
+            setError(null);
+            const res = await fetch("/api/settings", {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(settings),
             });
+            if (!res.ok) {
+              setError("Falha ao salvar configurações.");
+              return;
+            }
+            // Mantém o PIN lembrado neste navegador em dia com o novo PIN.
+            if (settings.pin.trim()) localStorage.setItem(ADMIN_PIN_STORAGE_KEY, settings.pin.trim());
             setSaved(true);
           }}
         >
@@ -52,6 +77,7 @@ export function SettingsPage() {
       </header>
 
       {saved && <p className="ok">Configurações salvas.</p>}
+      {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
       {importMsg && <p className="ok">{importMsg}</p>}
 
       <section className="panel">
@@ -61,8 +87,12 @@ export function SettingsPage() {
           <input value={settings.arenaName} onChange={(e) => update("arenaName", e.target.value)} />
         </div>
         <div className="field">
-          <label>PIN do controle</label>
+          <label>PIN administrativo / controle</label>
           <input value={settings.pin} onChange={(e) => update("pin", e.target.value)} />
+          <small>
+            Usado no /admin, /control e telas administrativas. Para recuperação caso perca o PIN, configure{" "}
+            <code>ARENA_ADMIN_PIN</code> no arquivo <code>.env</code> do servidor.
+          </small>
         </div>
         <div className="field">
           <label>Porta</label>
@@ -197,9 +227,9 @@ export function SettingsPage() {
       <section className="panel">
         <h2>Backup</h2>
         <div className="backup-actions">
-          <a className="btn-primary" href="/api/backup" download>
+          <button type="button" className="btn-primary" onClick={() => void exportBackup()}>
             EXPORTAR BACKUP
-          </a>
+          </button>
           <label className="btn-ghost file-btn">
             IMPORTAR BACKUP
             <input

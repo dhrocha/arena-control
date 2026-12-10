@@ -88,11 +88,15 @@
 .sponsor-h-strip.dense {
   justify-content: space-between;
   flex-wrap: wrap;
+  min-height: 13vh;
+  padding: 1.25rem 2rem;
+  font-size: clamp(1.05rem, 2.2vw, 1.75rem);
   font-variant-numeric: tabular-nums;
 }
 
 .sponsor-h-strip.dense strong {
-  font-size: 1.15em;
+  font-size: 1.35em;
+  color: #f5c518;
 }
 
 @media (min-width: 1280px) {

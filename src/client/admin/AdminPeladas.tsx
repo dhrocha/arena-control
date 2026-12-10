@@ -123,7 +123,7 @@ export function AdminPeladas({ peladaSession, hasActiveMatch, send, onFlash }: P
     }
     const created = (await res.json()) as PeladaBooking;
     resetForm();
-    onFlash(`Pelada cadastrada · PIN de acesso: ${created.pin}`);
+    onFlash("Pelada cadastrada");
     await load();
     openDetail(created.id);
   };
@@ -256,24 +256,6 @@ export function AdminPeladas({ peladaSession, hasActiveMatch, send, onFlash }: P
             Voltar
           </button>
         </div>
-        <div className="admin-pelada-pin-box">
-          <span>PIN de acesso</span>
-          <strong>{selected.pin || "—"}</strong>
-          <button
-            type="button"
-            className="btn-ghost"
-            disabled={!selected.pin}
-            onClick={() => {
-              if (!selected.pin) return;
-              void navigator.clipboard?.writeText(selected.pin).then(
-                () => onFlash("PIN copiado"),
-                () => onFlash(`PIN: ${selected.pin}`)
-              );
-            }}
-          >
-            Copiar PIN
-          </button>
-        </div>
         <dl className="admin-pelada-dl">
           <div>
             <dt>Telefone</dt>
@@ -330,8 +312,7 @@ export function AdminPeladas({ peladaSession, hasActiveMatch, send, onFlash }: P
           </button>
         </div>
         <p className="admin-fx-hint">
-          Passe o PIN ao grupo. Em <code>/pelada</code> só entra quem tiver este código (não é o PIN do
-          controle Game Day).
+          Ao iniciar a sessão, os controles ficam disponíveis automaticamente em <code>/pelada</code>.
         </p>
       </section>
     );
@@ -371,7 +352,6 @@ export function AdminPeladas({ peladaSession, hasActiveMatch, send, onFlash }: P
                 <span>
                   {formatScheduled(b.scheduledAt)} · {b.durationMinutes} min ·{" "}
                   {b.sport === "VOLLEYBALL" ? "Vôlei" : "Futebol"}
-                  {b.pin ? ` · PIN ${b.pin}` : ""}
                 </span>
               </div>
               <em>{statusLabel(b.status)}</em>

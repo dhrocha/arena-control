@@ -18,11 +18,14 @@ import { describeEvent, formatEventTime } from "../../sports/eventLabels";
 import { countPlayerStat, playerStatLabel } from "../../sports/playerMatchStats";
 import { AdminPeladas } from "./AdminPeladas";
 import { PromoVideoPicker } from "../../components/sponsors/PromoVideoPicker";
+import { useAdminAuth } from "../../components/auth/AdminPinGate";
 import "./admin.css";
 
 export function AdminPage() {
+  const { pin, logout } = useAdminAuth();
   const { connected, state, lastEffect, send, error, refreshState } = useArenaSocket({
     role: "admin",
+    pin,
     label: "Central de Comando",
   });
   const match = state?.match ?? null;
@@ -139,6 +142,9 @@ export function AdminPage() {
           <Link to="/arena" target="_blank">
             Abrir Arena
           </Link>
+          <button type="button" onClick={logout}>
+            Sair (PIN)
+          </button>
         </nav>
 
         <div className="admin-status">
